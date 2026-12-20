@@ -15,18 +15,40 @@ in
   # setup hook would export CC/AR for every target and break host builds.
   env.CC_x86_64_pc_windows_gnu = "${mingw}/bin/x86_64-w64-mingw32-gcc";
   env.AR_x86_64_pc_windows_gnu = "${mingw}/bin/x86_64-w64-mingw32-ar";
+  # arborium builds C sources for the demo's browser target.
+  env.CC_wasm32_unknown_unknown = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
 
   packages = with pkgs; [
     just
     jq
+    git
+    curl
+    gnutar
+    gzip
+    xz
 
     lld
+    # Native system-downloader support.
+    pkg-config
+    openssl
 
     cargo-audit
     cargo-deny
     cargo-release
     cargo-watch
   ];
+
+  # Match dx, wasm-bindgen, wasm-opt and worker-build to the demo, not the
+  # publishable workspace (which has its own wasm-bindgen resolution).
+  dioxus = {
+    enable = true;
+    cargoLock = ./demo/Cargo.lock;
+  };
+  worker-build = {
+    enable = true;
+    cargoLock = ./demo/Cargo.lock;
+  };
+  wrangler.enable = true;
 
   languages = {
     rust = {
@@ -36,6 +58,11 @@ in
 
       # At the version dist-workspace.toml pins (devenv-extras).
       dist.enable = true;
+    };
+
+    javascript = {
+      enable = true;
+      npm.enable = true;
     };
   };
 }

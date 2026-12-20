@@ -9,6 +9,9 @@ repository = { workspace = true }
 keywords = ["typst", "dioxus", "typesetting", "pdf", "wasm"]
 categories = ["gui", "wasm", "web-programming"]
 
+[lints]
+workspace = true
+
 [features]
 # The Dioxus integration is the point of this crate, so it is on by default.
 # Server-only builds of a fullstack app opt out with `default-features = false`.

@@ -4,9 +4,7 @@ use std::num::NonZeroUsize;
 
 use libfuzzer_sys::fuzz_target;
 use typst::syntax::package::PackageSpec;
-use typst_pack::compile::{
-    DocumentTime, Input, Output, OutputFormat, PageSelection, RequestIssue,
-};
+use typst_pack::compile::{DocumentTime, Input, Output, OutputFormat, PageSelection, RequestIssue};
 use typst_pack::{Pack, compile, package};
 
 // Request validation reports exactly the invalid values, whatever the input
@@ -21,7 +19,10 @@ fuzz_target!(|data: &[u8]| {
         .build()
         .unwrap();
     let mut inputs = vec![
-        ("text".to_owned(), Input::Str(String::from_utf8_lossy(data).into_owned())),
+        (
+            "text".to_owned(),
+            Input::Str(String::from_utf8_lossy(data).into_owned()),
+        ),
         ("bytes".to_owned(), Input::from(data.to_vec())),
     ];
     if reverse {
@@ -34,7 +35,9 @@ fuzz_target!(|data: &[u8]| {
         let mut request = compile::Request::new(
             pack.clone(),
             Output {
-                pretty: reverse, ..Output::new(OutputFormat::Svg) },
+                pretty: reverse,
+                ..Output::new(OutputFormat::Svg)
+            },
         );
         request.options.inputs = inputs.clone();
         // Dependencies the pack does not require are ignored.
@@ -53,15 +56,23 @@ fuzz_target!(|data: &[u8]| {
     let mut request = compile::Request::new(
         pack,
         Output {
-            pages: PageSelection { ranges: vec![
-                Some(NonZeroUsize::new(2).unwrap())..=Some(NonZeroUsize::new(1).unwrap()),
-            ] },
+            pages: PageSelection {
+                ranges: vec![
+                    Some(NonZeroUsize::new(2).unwrap())..=Some(NonZeroUsize::new(1).unwrap()),
+                ],
+            },
             ppi: Some(if invalid_ppi { f64::NAN } else { 144.0 }),
-            render_bleed: false, ..Output::new(OutputFormat::Png) },
+            render_bleed: false,
+            ..Output::new(OutputFormat::Png)
+        },
     );
     request.options = compile::Options {
         inputs,
-        document_time: DocumentTime::UnixTimestamp(if invalid_document_time { i64::MAX } else { 0 }),
+        document_time: DocumentTime::UnixTimestamp(if invalid_document_time {
+            i64::MAX
+        } else {
+            0
+        }),
         features: features.clone(),
     };
     request.packages = vec![(undeclared, unrequired)];
@@ -72,7 +83,9 @@ fuzz_target!(|data: &[u8]| {
     let mut kinds = issues
         .iter()
         .map(|issue| match issue {
-            RequestIssue::InvalidPageRange { start, end } if start.get() == 2 && end.get() == 1 => 0,
+            RequestIssue::InvalidPageRange { start, end } if start.get() == 2 && end.get() == 1 => {
+                0
+            }
             RequestIssue::InvalidPpi => 1,
             RequestIssue::UnsupportedBundleFeature => 2,
             RequestIssue::InvalidDocumentTimestamp => 3,

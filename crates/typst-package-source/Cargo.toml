@@ -9,6 +9,9 @@ repository = { workspace = true }
 keywords = ["typst", "typesetting", "packages", "registry", "wasm"]
 categories = ["compilers", "wasm"]
 
+[lints]
+workspace = true
+
 [features]
 default = []
 serde = ["dep:serde"]

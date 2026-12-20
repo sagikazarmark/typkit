@@ -9,6 +9,9 @@ repository = { workspace = true }
 keywords = ["typst", "typesetting", "rendering", "pdf", "wasm"]
 categories = ["compilers", "rendering", "wasm"]
 
+[lints]
+workspace = true
+
 [features]
 default = []
 # Render Capabilities: each format's backend is a feature, so builds carry only the

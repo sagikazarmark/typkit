@@ -9,6 +9,9 @@ repository = { workspace = true }
 keywords = ["typst", "typesetting", "rendering", "svg", "wasm"]
 categories = ["compilers", "rendering", "wasm"]
 
+[lints]
+workspace = true
+
 [features]
 default = []
 driver = ["dep:tokio", "dep:pollster", "dep:gloo-timers", "dep:wasm-bindgen-futures"]

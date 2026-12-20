@@ -5,8 +5,7 @@ use typst_pack::{Pack, extract, fs};
 
 fuzz_target!(|data: &[u8]| {
     let flags = data.first().copied().unwrap_or_default();
-    let mut builder = Pack::builder("main.typ")
-        .file("main.typ", data.to_vec());
+    let mut builder = Pack::builder("main.typ").file("main.typ", data.to_vec());
     for index in 0..3 {
         let payload = data
             .iter()
@@ -76,7 +75,11 @@ fn snapshot(root: &std::path::Path) -> Vec<(String, Vec<u8>)> {
             if path.is_dir() {
                 pending.push(path);
             } else {
-                let name = path.strip_prefix(root).unwrap().to_string_lossy().into_owned();
+                let name = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned();
                 files.push((name, std::fs::read(&path).unwrap()));
             }
         }

@@ -1,4 +1,5 @@
 [advisories]
+# The root and demo locks share the Typst exceptions in deny.toml.
 ignore = [
   # Remaining quick-xml 0.38.x path is pinned by typst-library 0.15.1
   # through hayagriva/citationberg.

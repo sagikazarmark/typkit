@@ -133,7 +133,7 @@ fn the_demo_fonts_match_the_embedded_release() {
     let Some(root) = workspace_root() else {
         return;
     };
-    let recipes = std::fs::read_to_string(root.join("justfile.diotypst")).unwrap();
+    let recipes = std::fs::read_to_string(root.join("justfile")).unwrap();
     let tag = recipes.lines().find_map(|line| {
         let (key, value) = line.split_once(":=")?;
         (key.trim() == "typst_assets_version").then(|| value.trim().trim_matches('"'))

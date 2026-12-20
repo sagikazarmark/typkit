@@ -2,12 +2,14 @@
 
 set -euo pipefail
 
+cd "$(dirname "$0")/.."
 workspace=$(pwd)
 audit=$(mktemp -d)
 trap 'rm -rf "$audit"' EXIT
 
 cargo package \
   --package typst-pack \
+  --locked \
   --allow-dirty \
   --no-verify \
   --target-dir "$audit/package-target"
@@ -55,13 +57,13 @@ EOF
 # the workspace lock. Behavioral tests use Cargo's dev/test feature-unified
 # superset; this consumer is the isolated normal/build graph evidence.
 cargo check --manifest-path "$audit/enabled/Cargo.toml"
-cargo tree \
+cargo tree --locked \
   --manifest-path "$audit/enabled/Cargo.toml" \
   --edges normal,build \
   --prefix none \
   --format '[{p}] features=[{f}]' \
   >"$audit/enabled/normal-build-tree.txt"
-cargo metadata \
+cargo metadata --locked \
   --manifest-path "$audit/enabled/Cargo.toml" \
   --format-version 1 \
   >"$audit/enabled/metadata.json"
@@ -209,7 +211,7 @@ if jq -e '.packages[] | select(.name == "opendal" or .name == "opendal-core")' \
   printf 'featureless packaged consumer retained an OpenDAL dependency\n' >&2
   exit 1
 fi
-if cargo check --manifest-path "$audit/disabled/Cargo.toml" \
+if cargo check --locked --manifest-path "$audit/disabled/Cargo.toml" \
   >"$audit/disabled/check.stdout" 2>"$audit/disabled/check.stderr"; then
   printf 'featureless packaged consumer unexpectedly exposed typst_pack::opendal\n' >&2
   exit 1

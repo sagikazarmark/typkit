@@ -13,29 +13,37 @@ fuzz_target!(|data: &[u8]| {
     let canonical = format!("files/{stem}.typ");
     let alias = format!("./{canonical}");
 
-    let canonicalized = ProjectSnapshot::new(&alias, [(alias.as_str(), data.to_vec())])
-        .unwrap();
+    let canonicalized = ProjectSnapshot::new(&alias, [(alias.as_str(), data.to_vec())]).unwrap();
     assert_eq!(canonicalized.entrypoint(), canonical);
     assert_eq!(canonicalized.file(&canonical), Some(data));
 
-    let forward = ProjectSnapshot::new("main.typ", [
+    let forward = ProjectSnapshot::new(
+        "main.typ",
+        [
             ("main.typ", b"main".to_vec()),
             (canonical.as_str(), data.to_vec()),
-        ])
-        .unwrap();
-    let reverse = ProjectSnapshot::new("main.typ", [
+        ],
+    )
+    .unwrap();
+    let reverse = ProjectSnapshot::new(
+        "main.typ",
+        [
             (canonical.as_str(), data.to_vec()),
             ("main.typ", b"main".to_vec()),
-        ])
-        .unwrap();
+        ],
+    )
+    .unwrap();
     assert_eq!(forward, reverse);
 
-    let duplicate = ProjectSnapshot::new("main.typ", [
+    let duplicate = ProjectSnapshot::new(
+        "main.typ",
+        [
             ("main.typ", b"main".to_vec()),
             (canonical.as_str(), b"first".to_vec()),
             (alias.as_str(), b"second".to_vec()),
-        ])
-        .unwrap_err();
+        ],
+    )
+    .unwrap_err();
     assert_eq!(
         duplicate.issues.as_slice(),
         [PackIssue::DuplicatePath {
@@ -43,8 +51,8 @@ fuzz_target!(|data: &[u8]| {
         }]
     );
 
-    let missing = ProjectSnapshot::new("main.typ", [(canonical.as_str(), data.to_vec())])
-        .unwrap_err();
+    let missing =
+        ProjectSnapshot::new("main.typ", [(canonical.as_str(), data.to_vec())]).unwrap_err();
     assert_eq!(
         missing.issues.as_slice(),
         [PackIssue::MissingEntrypoint {
@@ -53,11 +61,14 @@ fuzz_target!(|data: &[u8]| {
     );
 
     let pack_path = format!("archives/{stem}.typk/inside.typ");
-    let excluded = ProjectSnapshot::new("main.typ", [
+    let excluded = ProjectSnapshot::new(
+        "main.typ",
+        [
             ("main.typ", b"main".to_vec()),
             (pack_path.as_str(), data.to_vec()),
-        ])
-        .unwrap_err();
+        ],
+    )
+    .unwrap_err();
     assert!(
         matches!(excluded.issues.as_slice(), [PackIssue::InvalidPath { path, .. }] if path == &pack_path)
     );

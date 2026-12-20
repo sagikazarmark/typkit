@@ -7,13 +7,13 @@ inputs:
     inputs:
       nixpkgs:
         follows: nixpkgs
-  devenv-extras:
+  extras:
     url: github:sagikazarmark/devenv-extras
-    # Modules only: languages.rust.dist needs no overlay.
-    flake: false
-  # dist at the version dist-workspace.toml pins, when nixpkgs has another.
+    overlays:
+      - default
+  # Resolve the versions pinned by dist-workspace.toml and demo/Cargo.lock.
   nixpkgs-multiverse:
     url: github:fzakaria/nixpkgs-multiverse
 
 imports:
-  - devenv-extras/modules
+  - extras/modules

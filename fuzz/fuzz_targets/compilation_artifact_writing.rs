@@ -12,7 +12,10 @@ use typst_pack::{Pack, compile};
 /// Polls a Memory-service future, which never pends.
 fn ready<F: IntoFuture>(future: F) -> F::Output {
     let mut future = std::pin::pin!(future.into_future());
-    match future.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+    match future
+        .as_mut()
+        .poll(&mut Context::from_waker(Waker::noop()))
+    {
         Poll::Ready(output) => output,
         Poll::Pending => panic!("the Memory service never pends"),
     }
