@@ -68,7 +68,7 @@ jobs:
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git commit -m "chore: release v$VERSION"
-            git -c credential.helper='!gh auth git-credential' push origin "HEAD:$GITHUB_REF"
+            git -c credential.helper='!gh auth git-credential' push --no-follow-tags origin "HEAD:$GITHUB_REF"
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
@@ -76,6 +76,8 @@ jobs:
     name: Verify release commit
     needs: candidate
     runs-on: ubuntu-24.04
+    outputs:
+      checksums: ${{ steps.packages.outputs.checksums }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,7 +88,7 @@ jobs:
         with:
           devenv-version: "2.4.0"
 
-      - name: Check locks, engine, workspace, distribution and registry packages
+      - name: Check locks, engine, workspace and distribution
         env:
           VERSION: ${{ needs.candidate.outputs.version }}
         shell: devenv shell -- bash -eo pipefail {0}
@@ -96,7 +98,16 @@ jobs:
           just test
           bash scripts/dist-workflow.sh --check
           dist plan --tag "v$VERSION"
-          bash scripts/release-crates.sh dry-run "$VERSION"
+
+      - name: Verify all six packages and record their SHA-256 checksums
+        id: packages
+        env:
+          VERSION: ${{ needs.candidate.outputs.version }}
+        shell: devenv shell -- bash -eo pipefail {0}
+        run: |
+          checksums=$(bash scripts/release-crates.sh dry-run "$VERSION")
+          echo "$checksums"
+          echo "checksums=$checksums" >> "$GITHUB_OUTPUT"
 
   # For a partial upload, rerun failed jobs. The successful candidate job's
   # SHA survives and the registry is checked again, even if main has advanced.
@@ -110,6 +121,7 @@ jobs:
       id-token: write # crates.io trusted publishing
     env:
       RELEASE_SHA: ${{ needs.candidate.outputs.sha }}
+      RELEASE_CHECKSUMS: ${{ needs.verify.outputs.checksums }}
       VERSION: ${{ needs.candidate.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -135,7 +147,7 @@ jobs:
 
   release:
     name: Tag and dispatch dist
-    needs: [candidate, publish]
+    needs: [candidate, verify, publish]
     runs-on: ubuntu-24.04
     permissions:
       contents: write # Create the shared tag.
@@ -143,6 +155,7 @@ jobs:
     env:
       TAG: v${{ needs.candidate.outputs.version }}
       RELEASE_SHA: ${{ needs.candidate.outputs.sha }}
+      RELEASE_CHECKSUMS: ${{ needs.verify.outputs.checksums }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -154,13 +167,16 @@ jobs:
       - name: Create or confirm the immutable tag
         run: |
           test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          test -n "$RELEASE_CHECKSUMS"
           if ! git show-ref --verify --quiet "refs/tags/$TAG"; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git tag -a "$TAG" "$RELEASE_SHA" -m "Release $TAG"
-            git -c credential.helper='!gh auth git-credential' push origin "refs/tags/$TAG"
+            git tag -a "$TAG" "$RELEASE_SHA" -m "Release $TAG" -m "$RELEASE_CHECKSUMS"
+            git -c credential.helper='!gh auth git-credential' push --no-follow-tags origin "refs/tags/$TAG"
           fi
           test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$RELEASE_SHA"
+          test "$(git cat-file -t "refs/tags/$TAG")" = tag
+          test "$(git for-each-ref --format='%(body)' "refs/tags/$TAG")" = "$RELEASE_CHECKSUMS"
 
       - name: Dispatch dist at the verified tag
         run: gh workflow run release.yml --ref "$TAG" -f tag="$TAG"

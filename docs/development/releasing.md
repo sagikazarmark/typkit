@@ -2,8 +2,8 @@
 
 One version, one source commit, six crates, one `vX.Y.Z` tag and one GitHub
 release. The executable is `typst-pack`. Use **Cut release** for publication;
-**Release** distributes the CLI from the tag. A tag push alone does not start
-distribution.
+**Release** distributes the CLI from the tag. Typkit's workflows use manual
+dispatch. [Historical tags](#one-time-history-import) can run older workflows.
 
 ## Repository setup
 
@@ -12,21 +12,39 @@ distribution.
   Configure branch and tag rules for the release bot: a real bump needs a
   fast-forward, tagging needs contents write, and dispatching dist needs
   actions write. A pre-bumped release needs no branch write.
-- Configure the GitHub environment **`crates`** with the required reviewers.
+- Configure the GitHub environment **`crates`** with required reviewers and
+  access restricted to `main`. Protect release tags against changes.
   Confirm ownership and set a crates.io trusted publisher **on each of**
   `typst-pack`, `typst-package-source`, `typst-pack-cli`, `typst-embed`,
   `typst-session` and `diotypst`: owner `sagikazarmark`, repository `typkit`,
   workflow **`release-dispatch.yaml`**, environment **`crates`**. Only its
   publish job requests the OIDC token. No `typkit` crate is needed.
-- Before the first push, freeze legacy releases, confirm the imported tips
-  and namespaced tag objects against the original repositories, and review
-  workflow triggers. Push only the reviewed history to `main` and the
-  reviewed namespaced tags. Verify both parents and tag targets from a
-  fresh clone. Check branch protection, Scorecard and Dependabot separately
-  from PR checks. Disable legacy dispatches at cutover and keep historical
-  downloads available.
 - For each new release, check that all six proposed versions are free on
   crates.io.
+
+## One-time history import
+
+GitHub reads workflows at the pushed ref. Nine old pack releases through
+`v0.7.0` can match even a `typst-pack/v…` tag and request write access.
+Neither namespacing, default read permissions nor pushing a large batch
+protects a small retry.
+
+1. Freeze legacy releases. Recheck the destination, both imported tips and
+   the original tag objects and peeled commits. Push the reviewed commit
+   **alone** with `git push --no-follow-tags origin "$sha:refs/heads/main"`.
+   Verify both parents, no tags and completed main checks. Record existing
+   runs, releases (including drafts) and the Actions policy.
+2. **Disable GitHub Actions for the entire Typkit repository** and confirm
+   it is disabled before transferring **any** historical tag. If unavailable,
+   defer the tags. Keep it disabled through every retry. Use `--no-follow-tags`
+   and explicit same-name refspecs for only the 14 reviewed `refs/tags/typst-pack/v*`
+   and `refs/tags/diotypst/v*` refs. Never mirror, push all tags, rewrite
+   workflows or recreate tag objects.
+3. From a fresh clone verify every ref object and peel against the source
+   map, ancestry, and no bare `v*` tags. Check for unexpected queued or
+   completed runs and releases/drafts. Stop on discrepancies. Only then
+   restore Actions, recheck activity and confirm branch protection, Scorecard
+   and Dependabot. Disable legacy dispatches at cutover; retain old downloads.
 
 ## Rehearse locally
 
@@ -39,7 +57,7 @@ just ci
 just test-platform test-cli-parity  # x86_64 Linux
 bash scripts/dist-workflow.sh --check
 dist plan --tag v0.10.0
-just publish-dry-run
+bash scripts/release-crates.sh dry-run 0.10.0 > ../verified-0.10.0.json
 ```
 
 Inspect the six `.crate` archives: normalized registry requirements and
@@ -47,7 +65,17 @@ feature flags, clean VCS SHA and paths, READMEs, licenses, guides, fixtures
 and engine metadata. Exercise the unpacked libraries with minimal features
 and in consumers. Verify the demo builds, editor navigation and export,
 and exchange a v2 pack between applications, including a save with missing
-resources and rejection of a wrong font. Record the reviewed SHA and locks.
+resources and rejection of a wrong font. Keep the SHA, locks and JSON outside
+the checkout. After `just package`, `bash scripts/check-release-recovery.sh`
+also tests rejection of a modified download with a matching index checksum.
+The release dry run uses `cargo publish --dry-run --workspace --locked`
+with verification and records all six SHA-256 digests from Cargo's
+`target/package/tmp-crate/`. A fresh dry run requires six unused versions.
+An existing upload requires the [original verification record](#recovery).
+
+Before irreversible uploads, run **Release** with `tag=dry-run` on the
+reviewed `main` SHA. Require five real platform builds, global assets and
+the packaged checks. A PR plan alone does not exercise those jobs.
 
 For a future bump, rehearse `bash scripts/release-candidate.sh patch` in a
 disposable clone with tags. It edits files. Review and commit the proposed
@@ -69,17 +97,24 @@ explicit version.
    version reuses the commit. The read-only verification job checks out that
    SHA, checks locks, runs `just test` (including the engine gate), verifies
    generated CI, plans dist and dry-runs publication.
-3. Before approving `crates`, compare the candidate and locks to the reviewed
-   tree. Recheck any changes. Cargo publishes in dependency order and waits
+3. Save the JSON from **Verify release commit** with the run ID. Before
+   approving `crates`, compare its SHA, version and six digests to the local
+   dry run at that exact commit. Recheck the tree and locks, especially after
+   a bump. Stop on any difference. The publish job checks existing uploads
+   and compares a new dry run of the missing selection to that job output
+   before invoking Cargo for real. Cargo publishes in dependency order and waits
    for index visibility: pack and package-source are independent, CLI follows
    pack, embed follows both libraries, session follows embed, diotypst last.
    Record each result. Uploads are **not atomic**.
 4. After verifying all six registry archives, automation creates or confirms
-   the annotated tag at the candidate SHA and dispatches
+   the annotated tag at the candidate SHA with the verified JSON in its
+   message body and dispatches
    [Release](../../.github/workflows/release.yml) on that tag. Before hosting,
    [the packaged CLI gate](../../.github/workflows/verify-embedded-typst.yml)
-   verifies the registry sources, Linux archive checksum, executable version
-   and differential tests against the pinned official Typst binary.
+   reads that record from the tag, verifies the registry archives again,
+   checks the Windows ZIP checksum and both license texts, and verifies the
+   Linux archive checksum, executable version and differential tests against
+   the pinned official Typst binary.
 5. Confirm the tag peels to the recorded SHA. Check all six crates.io pages,
    five library docs.rs builds, GitHub assets and checksums. Test the
    [installer](../guides/cli.md#install), `typst-pack --version` and
@@ -98,19 +133,34 @@ the old repositories requires separate owner confirmation.
 - **Before upload:** stop, fix and reverify. If a bump already landed, select
   its explicit version when resuming.
 - **Partial upload or index delay:** keep the original run, SHA, logs and
-  checksums. From a clean checkout at that SHA,
-  `bash scripts/release-crates.sh check X.Y.Z` checks visibility. Wait for
-  propagation and **rerun failed jobs in the original Cut release run**.
-  Retain its successful candidate job. The script rechecks the index,
-  SHA-256 and each archive's clean `.cargo_vcs_info.json` commit and path.
-  It excludes matching uploads, skips Cargo if all match and blocks tagging
-  while any are missing. Investigate conflicts or yanks; correcting published
-  contents requires a new shared version. Never move a public tag.
-- **Distribution only:** confirm the tag and all six uploads first. Retry
-  `release.yml` at the existing tag, for example
-  `gh workflow run release.yml --ref v0.10.0 -f tag=v0.10.0`. Both values must
-  match. Do not repeat publication. PRs and the default `dry-run` input do
-  not host a release.
+  verified JSON. From a clean checkout at that SHA, run:
+
+  ```sh
+  RELEASE_CHECKSUMS="$(cat ../verified-0.10.0.json)" \
+    bash scripts/release-crates.sh check 0.10.0
+  ```
+
+  This fails while any upload is missing. Wait for known successes to
+  propagate. Every visible download must match the independent dry run and
+  index SHA-256, with clean `.cargo_vcs_info.json` SHA and path. Only then
+  **rerun failed jobs in the original Cut release run**, retaining candidate
+  and verification outputs. Never repeat a relative bump. Matching uploads
+  are excluded; all six matching skips Cargo. Tagging requires all six.
+- **Missing evidence, mismatch or yank:** stop. Never rebuild the expected
+  list from registry data. Inspect all archive members, normalized manifests,
+  included locks and toolchain against the reviewed dry run. Correcting a
+  published crate requires a new shared version. Never move a public tag.
+- **Distribution only:** verify all six as above, the tag's peeled SHA and
+  its JSON body (`git for-each-ref --format='%(body)' refs/tags/v0.10.0`).
+  Check pending runs, releases **including drafts** and existing assets with
+  maintainer access. `gh release create` is not an upsert. If a release exists,
+  compare its state, files and checksums with the successful build manifest.
+  Leave a complete public release alone. Stop for owner reconciliation of a
+  draft or incomplete release; do not blindly delete or replace assets.
+  Only if no release or active run exists, retry just
+  `gh workflow run release.yml --ref v0.10.0 -f tag=v0.10.0`. Both values
+  must match the verified tag. A retry uses the tagged workflow, not fixes
+  on `main`. Do not repeat publication.
 
 ## Maintaining dist
 

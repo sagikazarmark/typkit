@@ -24,12 +24,13 @@ defaults:
 
 jobs:
   verify:
-    name: Verify packaged Linux CLI
+    name: Verify packaged Linux CLI and Windows licenses
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # Include the annotated tag and its verified dry-run checksums.
           persist-credentials: false
 
       - name: Set up devenv
@@ -41,7 +42,28 @@ jobs:
         if: github.ref_type == 'tag' && github.event.inputs.tag != 'dry-run'
         env:
           VERSION: ${{ fromJSON(inputs.plan).releases[0].app_version }}
-        run: bash scripts/release-crates.sh check "$VERSION"
+        run: |
+          test "$GITHUB_REF" = "refs/tags/v$VERSION"
+          test "$(git cat-file -t "$GITHUB_REF")" = tag
+          test "$(git rev-parse "$GITHUB_REF^{commit}")" = "$(git rev-parse HEAD)"
+          RELEASE_CHECKSUMS=$(git for-each-ref --format='%(body)' "$GITHUB_REF")
+          export RELEASE_CHECKSUMS
+          bash scripts/release-crates.sh check "$VERSION"
+
+      - name: Fetch Windows archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: artifacts-build-local-x86_64-pc-windows-msvc
+          path: target/distrib/
+
+      - name: Require both full license texts in the Windows ZIP
+        shell: bash
+        run: |
+          archive=typst-pack-cli-x86_64-pc-windows-msvc.zip
+          (cd target/distrib && sha256sum --check "$archive.sha256")
+          for license in LICENSE-APACHE LICENSE-MIT; do
+            unzip -p "target/distrib/$archive" "$license" | sed 's/\r$//' | cmp "$license" -
+          done
 
       - name: Fetch packaged first-party artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

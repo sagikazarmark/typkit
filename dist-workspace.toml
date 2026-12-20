@@ -11,6 +11,10 @@ ci = "github"
 dispatch-releases = true
 # The installers to generate for each app
 installers = ["shell"]
+# Windows may check out the crate license symlinks as plain path strings.
+# Package the original texts and the CLI README directly on every platform.
+auto-includes = false
+include = ["LICENSE-APACHE", "LICENSE-MIT", "crates/typst-pack-cli/README.md"]
 # host-jobs run alongside host. A global job gates host on the packaged CLI.
 global-artifacts-jobs = ["./verify-embedded-typst"]
 # dist 0.32 interpolates the dispatch input into a shell and grants every
