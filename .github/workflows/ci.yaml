@@ -20,91 +20,216 @@ env:
   CARGO_INCREMENTAL: "0"
   RUSTDOCFLAGS: -D warnings
 
+defaults:
+  run:
+    shell: devenv shell -- bash -eo pipefail {0}
+
 jobs:
-  check:
-    name: ${{ matrix.recipe }}
-    # The official Typst oracle is pinned for x86_64 Linux.
+  build:
+    name: Build
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        recipe:
-          - fmt
-          - audit
-          - deny
-          - clippy
-          - doc
-          - build
-          - test
-          - package
-          # Keep each suite independent of workspace feature unification.
-          - test-core
-          - test-fs
-          - test-package-reading
-          - test-opendal
-          - test-cli
-          - test-isolated
-          - check-isolated-wasm
-          - test-cli-parity
-          - build-wasm
-          - check-windows
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
+      - &devenv
+        name: Set up devenv
+        uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
         with:
           devenv-version: "2.4.0"
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: matrix.recipe != 'fmt' && matrix.recipe != 'audit' && matrix.recipe != 'deny'
+      - &rust-cache
+        name: Set up Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cmd-format: devenv shell -- {0}
+
+      - name: Build
+        run: just build
+
+  fmt:
+    name: Format
+    runs-on: ubuntu-24.04
+
+    steps:
+      - *checkout
+      - *devenv
+
+      - name: Check formatting
+        run: just fmt
+
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-24.04
+
+    steps:
+      - *checkout
+      - *devenv
+      - *rust-cache
+
+      - name: Clippy
+        run: just clippy
+
+  doc:
+    name: Doc
+    runs-on: ubuntu-24.04
+
+    steps:
+      - *checkout
+      - *devenv
+      - *rust-cache
+
+      - name: Build documentation
+        run: just doc
+
+  audit:
+    name: Audit
+    runs-on: ubuntu-24.04
+
+    steps:
+      - *checkout
+      - *devenv
+
+      - name: Audit dependencies
+        run: just audit
+
+  deny:
+    name: Deny
+    runs-on: ubuntu-24.04
+
+    steps:
+      - *checkout
+      - *devenv
+
+      - name: Check dependency policies
+        run: just deny
+
+  test:
+    name: Test
+    runs-on: ubuntu-24.04
+
+    steps:
+      - *checkout
+      - *devenv
+      - *rust-cache
+
+      - name: Test
+        run: just test
+
+  package:
+    name: Package
+    runs-on: ubuntu-24.04
+
+    steps:
+      - *checkout
+      - *devenv
+      - *rust-cache
+
+      - name: Package
+        run: just package
+
+      - name: Check generated release workflow
+        run: bash scripts/dist-workflow.sh --check
+
+      - name: Check archive recovery
+        run: bash scripts/check-release-recovery.sh
+
+  # Keep each suite independent of workspace feature unification.
+  test-features:
+    name: Test (${{ matrix.suite }})
+    runs-on: ubuntu-24.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [core, fs, package-reading, opendal, cli, isolated]
+
+    steps:
+      - *checkout
+      - *devenv
+      - name: Set up Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.suite }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cmd-format: devenv shell -- {0}
+
+      - name: Test
+        run: just test-${{ matrix.suite }}
+
+  test-cli-parity:
+    name: Test (CLI parity)
+    # The official Typst oracle is pinned for x86_64 Linux.
+    runs-on: ubuntu-24.04
+
+    steps:
+      - *checkout
+      - *devenv
+      - *rust-cache
+
+      - name: Compare with the official Typst CLI
+        run: just test-cli-parity
+
+  cross:
+    name: Cross-target (${{ matrix.recipe }})
+    runs-on: ubuntu-24.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        recipe: [build-wasm, check-isolated-wasm, check-windows]
+
+    steps:
+      - *checkout
+      - *devenv
+      - name: Set up Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.recipe }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cmd-format: devenv shell -- {0}
 
-      - name: Run check
-        env:
-          RECIPE: ${{ matrix.recipe }}
-        run: devenv shell -- just "$RECIPE"
-
-      - name: Check generated release workflow and archive recovery
-        if: matrix.recipe == 'package'
-        run: |
-          devenv shell -- bash scripts/dist-workflow.sh --check
-          devenv shell -- bash scripts/check-release-recovery.sh
+      - name: Check target
+        run: just ${{ matrix.recipe }}
 
   platform:
     name: Platform (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+
     # Windows has no devenv. Exercise the same MSRV on all three hosts.
+    defaults:
+      run:
+        shell: bash
+
     env:
       RUSTUP_TOOLCHAIN: "1.92.0"
+
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025]
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
 
       - name: Install the minimum supported Rust toolchain
-        shell: bash
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
 
-      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+      - name: Set up just
+        uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
         with:
           tool: just@1.59.0
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Set up Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-bin: false
 
       - name: Test filesystem and CLI behavior
-        shell: bash
         run: just test-platform

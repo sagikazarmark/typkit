@@ -11,6 +11,7 @@ on:
       version:
         description: X.Y.Z (only with version; use 0.10.0 for the first release)
         type: string
+        required: false
 
 permissions:
   contents: read
@@ -20,29 +21,40 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  CARGO_TERM_COLOR: always
   CARGO_BUILD_JOBS: "3"
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
   CARGO_INCREMENTAL: "0"
+
+defaults:
+  run:
+    shell: devenv shell -- bash -eo pipefail {0}
 
 jobs:
   candidate:
     name: Prepare release commit
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
+
     permissions:
       contents: write # Fast-forward the default branch for a real bump.
+
     outputs:
       sha: ${{ steps.commit.outputs.sha }}
       version: ${{ steps.prepare.outputs.version }}
+
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
+      - &devenv
+        name: Set up devenv
+        uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
         with:
           devenv-version: "2.4.0"
 
@@ -52,11 +64,12 @@ jobs:
           BUMP: ${{ inputs.bump }}
           VERSION: ${{ inputs.version }}
         run: |
-          version=$(devenv shell -- bash scripts/release-candidate.sh "$BUMP" "$VERSION")
+          version=$(bash scripts/release-candidate.sh "$BUMP" "$VERSION")
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Commit only if the workspace changed
         id: commit
+        shell: bash
         env:
           VERSION: ${{ steps.prepare.outputs.version }}
           GH_TOKEN: ${{ github.token }}
@@ -76,34 +89,38 @@ jobs:
     name: Verify release commit
     needs: candidate
     runs-on: ubuntu-24.04
+
     outputs:
       checksums: ${{ steps.packages.outputs.checksums }}
+
+    env:
+      VERSION: ${{ needs.candidate.outputs.version }}
+
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout-candidate
+        name: Checkout release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.candidate.outputs.sha }}
           persist-credentials: false
 
-      - uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
-        with:
-          devenv-version: "2.4.0"
+      - *devenv
 
-      - name: Check locks, engine, workspace and distribution
-        env:
-          VERSION: ${{ needs.candidate.outputs.version }}
-        shell: devenv shell -- bash -eo pipefail {0}
+      - name: Check nested workspaces
         run: |
           cargo tree --locked --manifest-path demo/Cargo.toml --depth 0
           cargo generate-lockfile --manifest-path fuzz/Cargo.toml
-          just test
+
+      - name: Test workspace and embedded engine
+        run: just test
+
+      - name: Check distribution plan
+        run: |
           bash scripts/dist-workflow.sh --check
           dist plan --tag "v$VERSION"
 
       - name: Verify all six packages and record their SHA-256 checksums
         id: packages
-        env:
-          VERSION: ${{ needs.candidate.outputs.version }}
-        shell: devenv shell -- bash -eo pipefail {0}
         run: |
           checksums=$(bash scripts/release-crates.sh dry-run "$VERSION")
           echo "$checksums"
@@ -116,22 +133,19 @@ jobs:
     needs: [candidate, verify]
     runs-on: ubuntu-24.04
     environment: crates
+
     permissions:
       contents: read
       id-token: write # crates.io trusted publishing
+
     env:
       RELEASE_SHA: ${{ needs.candidate.outputs.sha }}
       RELEASE_CHECKSUMS: ${{ needs.verify.outputs.checksums }}
       VERSION: ${{ needs.candidate.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.candidate.outputs.sha }}
-          persist-credentials: false
 
-      - uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
-        with:
-          devenv-version: "2.4.0"
+    steps:
+      - *checkout-candidate
+      - *devenv
 
       - name: Authenticate to crates.io
         id: auth
@@ -140,25 +154,33 @@ jobs:
       - name: Publish missing crates in dependency order
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-        run: devenv shell -- bash scripts/release-crates.sh publish "$VERSION"
+        run: bash scripts/release-crates.sh publish "$VERSION"
 
       - name: Require all six archives at the verified commit
-        run: devenv shell -- bash scripts/release-crates.sh check "$VERSION"
+        run: bash scripts/release-crates.sh check "$VERSION"
 
   release:
     name: Tag and dispatch dist
     needs: [candidate, verify, publish]
     runs-on: ubuntu-24.04
+
     permissions:
       contents: write # Create the shared tag.
       actions: write # Dispatch the generated workflow at that tag.
+
+    defaults:
+      run:
+        shell: bash
+
     env:
       TAG: v${{ needs.candidate.outputs.version }}
       RELEASE_SHA: ${{ needs.candidate.outputs.sha }}
       RELEASE_CHECKSUMS: ${{ needs.verify.outputs.checksums }}
       GH_TOKEN: ${{ github.token }}
+
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout release commit and tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.candidate.outputs.sha }}
           fetch-depth: 0

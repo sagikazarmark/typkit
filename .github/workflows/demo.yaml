@@ -19,46 +19,79 @@ env:
   CARGO_PROFILE_TEST_DEBUG: "0"
   CARGO_INCREMENTAL: "0"
 
+defaults:
+  run:
+    shell: devenv shell -- bash -eo pipefail {0}
+
 jobs:
-  # Build only. Production deployment and PR previews are disabled.
-  check:
-    name: ${{ matrix.recipe }}
+  test:
+    name: Test (demo)
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        recipe: [demo-test, demo-build, demo-build-fullstack]
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
+      - &devenv
+        name: Set up devenv
+        uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
         with:
           devenv-version: "2.4.0"
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - &rust-cache
+        name: Set up Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: demo
-          key: ${{ matrix.recipe }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cmd-format: devenv shell -- {0}
 
-      - name: Run demo check
-        env:
-          RECIPE: ${{ matrix.recipe }}
-        run: devenv shell -- just "$RECIPE"
+      - name: Test
+        run: just demo-test
+
+  # Production deployment and PR previews are separate maintainer actions.
+  build:
+    name: Build (web and Worker)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - *checkout
+      - *devenv
+      - *rust-cache
+
+      - name: Build
+        run: just demo-build
 
       - name: Check frontend and Worker bundle
-        if: matrix.recipe == 'demo-build'
         run: |
           test -s demo/dist/public/index.html
           test -s demo/dist/worker/index.js
           test -s demo/dist/worker/index_bg.wasm
 
+      - name: Upload bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-bundle
+          path: demo/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  build-fullstack:
+    name: Build (fullstack)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - *checkout
+      - *devenv
+      - *rust-cache
+
+      - name: Build
+        run: just demo-build-fullstack
+
       - name: Check fullstack bundle
-        if: matrix.recipe == 'demo-build-fullstack'
         run: |
           test -x demo/target/fullstack/server
           test -s demo/target/fullstack/public/index.html

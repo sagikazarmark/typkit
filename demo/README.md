@@ -1,5 +1,7 @@
 # Typkit Dioxus demo
 
+[![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/sagikazarmark/typkit/demo.yaml?style=flat-square)](https://github.com/sagikazarmark/typkit/actions/workflows/demo.yaml)
+
 A docs-by-example gallery for
 [`diotypst`](../crates/diotypst/README.md). Every page mounts a real
 feature next to the **exact source that runs it** (rendered with the compile-time `code!`
@@ -103,7 +105,9 @@ just demo-deploy
 ```
 
 [Demo CI](../.github/workflows/demo.yaml) runs the tests and verifies both bundles on
-pull requests and pushes to `main`. Production deployment and PR previews are disabled.
+pull requests and pushes to `main`. You can download the web app and Worker from
+the run's `demo-bundle` artifact for seven days. Production deployment and PR
+previews are disabled.
 
 ## Verify
 
