@@ -1,7 +1,8 @@
 # Embedded Typst upgrade procedure
 
-typst-pack embeds one exact Typst release. Typst crates share internal types,
-so every `typst` and `typst-*` crate must resolve to that release.
+Typkit embeds one exact Typst release. Upstream Typst crates share internal
+types, so they must all resolve to that release. Local `typst-*` packages
+follow the Typkit version instead.
 `crates/typst-pack/embedded-typst.toml` declares it (`[typst] version`) and the
 official CLI used as the differential oracle (`[official-cli]`). `build.rs`
 exposes the version through `typst_pack::TYPST_VERSION` and the human-readable
@@ -22,11 +23,12 @@ and note in the upgrade change what changed in:
 
 ## Required changes
 
-1. Pin every direct Typst dependency (workspace `Cargo.toml`,
-   `crates/typst-pack/Cargo.toml`, `crates/typst-pack-cli/Cargo.toml`) to
-   `=VERSION` and run `cargo update` so `Cargo.lock` resolves each `typst` and
-   `typst-*` crate exactly once at `VERSION`. Do the same in
-   `fuzz/Cargo.toml` and `fuzz/Cargo.lock`, which the gate does not check.
+1. Pin every upstream Typst dependency in `[workspace.dependencies]` and
+   `fuzz/Cargo.toml` to `=VERSION`. Update the demo's `typst_assets_version`
+   font tag. Refresh the root and demo lockfiles and resolve the separate
+   fuzz workspace (its lockfile is ignored). The gate checks all member and
+   nested manifests and requires each upstream Typst crate to resolve once
+   at `VERSION` in each lockfile, including the fuzz lock when present.
 2. Set `[typst] version` in `embedded-typst.toml`. The running engine version
    enters every compilation identity directly, so an engine upgrade alone
    needs no behavior revision bump.

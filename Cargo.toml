@@ -1,28 +1,67 @@
 [workspace]
 members = ["crates/*"]
+exclude = ["demo", "fuzz"]
 resolver = "3"
 
 [workspace.package]
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 rust-version = "1.92"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/sagikazarmark/typst-pack"
-homepage = "https://github.com/sagikazarmark/typst-pack"
+repository = "https://github.com/sagikazarmark/typkit"
 
 [workspace.dependencies]
-typst-pack = { path = "crates/typst-pack", version = "0.9.0" }
+typst-embed = { path = "crates/typst-embed", version = "0.10.0", default-features = false }
+typst-pack = { path = "crates/typst-pack", version = "0.10.0", default-features = false }
+typst-package-source = { path = "crates/typst-package-source", version = "0.10.0", default-features = false }
+typst-session = { path = "crates/typst-session", version = "0.10.0", default-features = false }
 
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+env_proxy = "0.4"
+flate2 = "1"
+futures-util = { version = "0.3.31", default-features = false }
 hayro-syntax = "0.10"
+js-sys = "0.3"
+pollster = "1.0"
 rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tar = { version = "0.4", default-features = false }
 tempfile = "3"
+thiserror = "2"
+tokio = "1.37"
+toml = { version = "1.1", default-features = false }
+ureq = { version = "2", default-features = false, features = ["tls"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = "0.3"
+zip = { version = "9.0.5", default-features = false }
+
+# Upstream Typst crates share internal types and must match embedded-typst.toml.
 typst = "=0.15.1"
-typst-kit = { version = "=0.15.1", default-features = false, features = ["datetime"] }
+typst-assets = "=0.15.1"
+typst-html = "=0.15.1"
+typst-ide = "=0.15.1"
+typst-kit = { version = "=0.15.1", default-features = false }
+typst-layout = "=0.15.1"
+typst-library = "=0.15.1"
 typst-pdf = "=0.15.1"
+typst-render = "=0.15.1"
+typst-svg = "=0.15.1"
+typst-syntax = "=0.15.1"
+typst-timing = "=0.15.1"
 
 [workspace.lints.clippy]
 # Modules live in `foo.rs`, not `foo/mod.rs`.
 mod_module_files = "warn"
+
+# Opt in for size-sensitive builds; keep native release defaults for the CLI.
+[profile.size]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
 
 # The profile that 'dist' will build with
 [profile.dist]

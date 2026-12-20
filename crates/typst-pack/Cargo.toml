@@ -6,7 +6,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme = "README.md"
 keywords = ["typst", "documents", "packaging", "archive", "fonts"]
 categories = ["command-line-utilities", "text-processing", "filesystem"]
@@ -78,47 +77,46 @@ egress = [
 [dependencies]
 cap-fs-ext = { version = "4", default-features = false, features = ["std", "cap-std"], optional = true }
 cap-std = { version = "4", optional = true }
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"], optional = true }
+chrono = { workspace = true, optional = true }
 ecow = "0.2"
-env_proxy = { version = "0.4", optional = true }
-flate2 = { version = "1", optional = true }
+env_proxy = { workspace = true, optional = true }
+flate2 = { workspace = true, optional = true }
 # Memory-maps font files for the metadata Typst selects fonts by, as Typst's
 # own font scan does. Typst already links it, with these features.
 fontdb = { version = "0.24", default-features = false, features = ["fs", "memmap"], optional = true }
-futures-util = { version = "0.3.31", default-features = false, features = ["alloc", "async-await"], optional = true }
+futures-util = { workspace = true, features = ["alloc", "async-await"], optional = true }
 ignore = { version = "0.4", optional = true }
 opendal = { version = "0.59", default-features = false, optional = true }
 rayon = { workspace = true, optional = true }
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true }
 sha2 = { version = "0.11", default-features = false }
-thiserror = "2"
-toml = "1.1"
-tar = { version = "0.4", default-features = false, optional = true }
-# Typst crates share internal types and must resolve to the same exact release.
+tar = { workspace = true, optional = true }
+thiserror = { workspace = true }
+toml = { workspace = true, default-features = true }
 typst = { workspace = true }
-typst-html = "=0.15.1"
-typst-kit = { workspace = true }
-typst-layout = "=0.15.1"
+typst-html = { workspace = true }
+typst-kit = { workspace = true, features = ["datetime"] }
+typst-layout = { workspace = true }
 typst-pdf = { workspace = true }
-typst-render = "=0.15.1"
-typst-svg = "=0.15.1"
-typst-timing = "=0.15.1"
+typst-render = { workspace = true }
+typst-svg = { workspace = true }
+typst-timing = { workspace = true }
 unicode-normalization = { version = "0.1", optional = true }
-ureq = { version = "2", default-features = false, features = ["tls"], optional = true }
+ureq = { workspace = true, optional = true }
 webpki-roots = { version = "1", optional = true }
-zip = { version = "9", default-features = false, features = ["deflate"] }
+zip = { workspace = true, features = ["deflate"] }
 
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))'.dependencies]
 fontconfig-parser = { version = "0.5", default-features = false, optional = true }
 
 [dev-dependencies]
 # The reading suite writes the archives the helpers expand.
-flate2 = "1"
+flate2 = { workspace = true }
 hayro-syntax = { workspace = true }
 proptest = "1"
-tar = { version = "0.4", default-features = false }
+tar = { workspace = true }
 tempfile = { workspace = true }
 tiny-skia = "0.12"
 
 [build-dependencies]
-toml = "1.1"
+toml = { workspace = true, default-features = true }

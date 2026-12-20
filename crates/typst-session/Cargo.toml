@@ -16,7 +16,7 @@ driver = ["dep:tokio", "dep:pollster", "dep:gloo-timers", "dep:wasm-bindgen-futu
 [dependencies]
 comemo = "0.5.1"
 thiserror = { workspace = true }
-tokio = { version = "1.37", features = ["sync", "macros"], optional = true }
+tokio = { workspace = true, features = ["sync", "macros"], optional = true }
 typst = { workspace = true }
 typst-embed = { workspace = true, features = ["ide", "svg"] }
 typst-ide = { workspace = true }
@@ -27,7 +27,7 @@ pollster = { workspace = true, optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 gloo-timers = { version = "0.4", features = ["futures"], optional = true }
-wasm-bindgen-futures = { version = "0.4", optional = true }
+wasm-bindgen-futures = { workspace = true, optional = true }
 
 [dev-dependencies]
 typst-assets = { workspace = true, features = ["fonts"] }
