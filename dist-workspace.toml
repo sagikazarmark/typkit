@@ -11,8 +11,11 @@ ci = "github"
 dispatch-releases = true
 # The installers to generate for each app
 installers = ["shell"]
-# Verify packaged output before cargo-dist publishes the release.
-host-jobs = ["./verify-embedded-typst"]
+# host-jobs run alongside host. A global job gates host on the packaged CLI.
+global-artifacts-jobs = ["./verify-embedded-typst"]
+# dist 0.32 interpolates the dispatch input into a shell and grants every
+# job write access. Regenerate and check via scripts/dist-workflow.sh.
+allow-dirty = ["ci"]
 # Target platforms to build apps for (Rust target-triple syntax)
 targets = [
   "aarch64-apple-darwin",
@@ -27,6 +30,11 @@ install-path = "CARGO_HOME"
 # Whether to install an updater program
 install-updater = false
 
+[dist.github-action-commits]
+"actions/checkout" = "3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+"actions/upload-artifact" = "cf430e030ddbb5b0abf93d22962f4752f3646cd9" # v7.0.2
+"actions/download-artifact" = "9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
+
 # dist 0.32 defaults to the retired macos-14 image.
 [dist.github-custom-runners.aarch64-apple-darwin]
 runner = "macos-latest"
@@ -34,4 +42,4 @@ host = "aarch64-apple-darwin"
 
 [dist.github-custom-runners.x86_64-unknown-linux-musl]
 runner = "ubuntu-22.04"
-container = { image = "ghcr.io/blackdex/rust-musl:x86_64-musl-stable", host = "x86_64-unknown-linux-gnu" }
+container = { image = "ghcr.io/blackdex/rust-musl:x86_64-musl-stable@sha256:d9adb48ff8da0a57b2f3630008b061482ed797e6dfac17b7fe2cb78709a04430", host = "x86_64-unknown-linux-gnu" }

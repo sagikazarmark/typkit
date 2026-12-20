@@ -7,46 +7,59 @@ on:
         required: true
         type: string
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
+  CARGO_BUILD_JOBS: "3"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
 
 defaults:
   run:
     # Every step runs in the devenv shell, with the project's toolchain.
-    shell: devenv shell -- bash -e {0}
+    shell: devenv shell -- bash -eo pipefail {0}
 
 jobs:
   verify:
-    runs-on: ubuntu-22.04
+    name: Verify packaged Linux CLI
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          submodules: recursive
 
       - name: Set up devenv
         uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
+        with:
+          devenv-version: "2.4.0"
 
-      - name: Check the embedded Typst pins
-        run: cargo test --locked -p typst-pack --test embedded_typst_gate
+      - name: Verify the tagged source on crates.io
+        if: github.ref_type == 'tag' && github.event.inputs.tag != 'dry-run'
+        env:
+          VERSION: ${{ fromJSON(inputs.plan).releases[0].app_version }}
+        run: bash scripts/release-crates.sh check "$VERSION"
 
       - name: Fetch packaged first-party artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: artifacts-build-local-*
+          name: artifacts-build-local-x86_64-unknown-linux-gnu
           path: target/distrib/
-          merge-multiple: true
 
-      - name: Extract Linux release binary
+      - name: Check the packaged CLI and engine version
+        env:
+          VERSION: ${{ fromJSON(inputs.plan).releases[0].app_version }}
         run: |
-          archive="$(find target/distrib -type f -name '*x86_64-unknown-linux-gnu.tar.xz' -print -quit)"
-          test -n "$archive"
+          archive=typst-pack-cli-x86_64-unknown-linux-gnu.tar.xz
+          (cd target/distrib && sha256sum --check "$archive.sha256")
           mkdir -p "$RUNNER_TEMP/typst-pack-release"
-          tar -xJf "$archive" -C "$RUNNER_TEMP/typst-pack-release"
-          binary="$(find "$RUNNER_TEMP/typst-pack-release" -type f -name typst-pack -print -quit)"
-          test -n "$binary"
-          chmod +x "$binary"
+          tar -xJf "target/distrib/$archive" -C "$RUNNER_TEMP/typst-pack-release" --strip-components=1
+          binary="$RUNNER_TEMP/typst-pack-release/typst-pack"
+          engine=$(awk -F '"' '/^version = / {print $2; exit}' crates/typst-pack/embedded-typst.toml)
+          test "$("$binary" --version)" = "typst-pack $VERSION (Typst $engine)"
           echo "TYPST_PACK_TEST_BINARY=$binary" >> "$GITHUB_ENV"
 
       - name: Fetch exact official Typst oracle

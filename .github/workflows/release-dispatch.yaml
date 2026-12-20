@@ -1,0 +1,166 @@
+name: Cut release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Bump the latest Typkit tag, or specify an exact version
+        type: choice
+        options: [version, patch, minor, major]
+        default: version
+      version:
+        description: X.Y.Z (only with version; use 0.10.0 for the first release)
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_BUILD_JOBS: "3"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  candidate:
+    name: Prepare release commit
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # Fast-forward the default branch for a real bump.
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+      version: ${{ steps.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
+        with:
+          devenv-version: "2.4.0"
+
+      - name: Select version and reconcile the three workspaces
+        id: prepare
+        env:
+          BUMP: ${{ inputs.bump }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          version=$(devenv shell -- bash scripts/release-candidate.sh "$BUMP" "$VERSION")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Commit only if the workspace changed
+        id: commit
+        env:
+          VERSION: ${{ steps.prepare.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse "refs/remotes/origin/$GITHUB_REF_NAME")" = "$GITHUB_SHA"
+          git add Cargo.toml Cargo.lock demo/Cargo.lock
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "chore: release v$VERSION"
+            git -c credential.helper='!gh auth git-credential' push origin "HEAD:$GITHUB_REF"
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: Verify release commit
+    needs: candidate
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
+          persist-credentials: false
+
+      - uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
+        with:
+          devenv-version: "2.4.0"
+
+      - name: Check locks, engine, workspace, distribution and registry packages
+        env:
+          VERSION: ${{ needs.candidate.outputs.version }}
+        shell: devenv shell -- bash -eo pipefail {0}
+        run: |
+          cargo tree --locked --manifest-path demo/Cargo.toml --depth 0
+          cargo generate-lockfile --manifest-path fuzz/Cargo.toml
+          just test
+          bash scripts/dist-workflow.sh --check
+          dist plan --tag "v$VERSION"
+          bash scripts/release-crates.sh dry-run "$VERSION"
+
+  # For a partial upload, rerun failed jobs. The successful candidate job's
+  # SHA survives and the registry is checked again, even if main has advanced.
+  publish:
+    name: Publish to crates.io
+    needs: [candidate, verify]
+    runs-on: ubuntu-24.04
+    environment: crates
+    permissions:
+      contents: read
+      id-token: write # crates.io trusted publishing
+    env:
+      RELEASE_SHA: ${{ needs.candidate.outputs.sha }}
+      VERSION: ${{ needs.candidate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
+          persist-credentials: false
+
+      - uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
+        with:
+          devenv-version: "2.4.0"
+
+      - name: Authenticate to crates.io
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
+      - name: Publish missing crates in dependency order
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: devenv shell -- bash scripts/release-crates.sh publish "$VERSION"
+
+      - name: Require all six archives at the verified commit
+        run: devenv shell -- bash scripts/release-crates.sh check "$VERSION"
+
+  release:
+    name: Tag and dispatch dist
+    needs: [candidate, publish]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # Create the shared tag.
+      actions: write # Dispatch the generated workflow at that tag.
+    env:
+      TAG: v${{ needs.candidate.outputs.version }}
+      RELEASE_SHA: ${{ needs.candidate.outputs.sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Create or confirm the immutable tag
+        run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          if ! git show-ref --verify --quiet "refs/tags/$TAG"; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git tag -a "$TAG" "$RELEASE_SHA" -m "Release $TAG"
+            git -c credential.helper='!gh auth git-credential' push origin "refs/tags/$TAG"
+          fi
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$RELEASE_SHA"
+
+      - name: Dispatch dist at the verified tag
+        run: gh workflow run release.yml --ref "$TAG" -f tag="$TAG"

@@ -70,6 +70,10 @@ jobs:
           RECIPE: ${{ matrix.recipe }}
         run: devenv shell -- just "$RECIPE"
 
+      - name: Check generated release workflow
+        if: matrix.recipe == 'package'
+        run: devenv shell -- bash scripts/dist-workflow.sh --check
+
   platform:
     name: Platform (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
