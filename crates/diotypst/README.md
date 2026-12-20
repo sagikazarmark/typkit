@@ -11,7 +11,7 @@ Rendering is explicit end to end: a reusable Render Environment supplies Package
 
 ```toml
 [dependencies]
-diotypst = { version = "0.3", features = ["bundled-fonts", "pdf"] }
+diotypst = { version = "0.10", features = ["bundled-fonts", "pdf"] }
 ```
 
 ## Quick Start
@@ -94,7 +94,7 @@ assert_eq!(
 
 ### Configure The Render Environment
 
-`RenderEnvironment` carries non-source rendering context. With the `bundled-fonts` feature it uses Typst's bundled fonts; without that feature its Font Set is empty. It always uses the deterministic Render Date `2026-07-01`. Configure it when the application needs a specific Font Set, Render Date, or prepared Package Bundle.
+`RenderEnvironment` carries non-source rendering context. With the `bundled-fonts` feature it defaults to Typst's standard fonts; otherwise its default Font Set is empty. The default Render Date is `2026-07-01`. Configure it when the application needs a specific Font Set, Render Date, or prepared Package Bundle.
 
 Packages are explicit too. Use exact package versions such as `@preview/example:1.2.3`; non-exact or `latest` references are rejected before rendering.
 
@@ -348,7 +348,11 @@ assert_eq!(error, DownloadError::UnsupportedArtifact);
 
 ### Pack A Project Into A Portable Archive
 
-Enable the `pack` feature (wasm-safe) to read and write Project Packs: single-file `.typk` archives of a whole Typst Project, defined by the independent [`typst-pack`](https://github.com/sagikazarmark/typst-pack) crate. A pack carries the project files, exact package-tree and font-container requirements, and any vendored resources, so a project can leave one app and render offline in another. Vendored Typst Universe packages remain verbatim `.tar.gz` archives on the registry side; the pack is the project-level exchange format.
+Enable `pack` (wasm-safe) to read and write `.typk` archives through `typst-embed`'s
+`ProjectPack` adapter. [`typst-pack`](https://docs.rs/typst-pack) defines the format:
+project files, exact package-tree and font-container requirements, and any embedded
+resources. A self-contained pack can render offline in another app. A vendored
+Typst Universe archive (`.tar.gz`) carries just one package.
 
 ```rust
 # #[cfg(all(feature = "bundled-fonts", feature = "html", feature = "pack"))]
@@ -393,7 +397,7 @@ dependency replacement.
 ## Dioxus And Server Flows
 
 Render Capabilities are opt-in features forwarded to typst-embed: `pdf`, `page-images`, and
-`html`, so an HTML-preview wasm build can omit the PDF exporter and the raster renderer;
+`html`, so an HTML-preview wasm build without `pack` can omit the PDF exporter and the raster renderer;
 requesting an absent capability is an explicit `RenderError::UnsupportedFormat`, never a
 silent fallback.
 
@@ -401,23 +405,34 @@ Enable the `dioxus` feature to use the Dioxus-facing render API. `use_render_ses
 
 The Render Policy is the caller's signal wiring: the session renders whatever value reaches it, so the app decides what reaches it. Pass a signal committed on a button press for explicit rendering, or a debounced signal (for example [`dioxus-sdk-time`](https://crates.io/crates/dioxus-sdk-time)'s `use_debounce`) for live preview. Keep the _live_ signal on the editor widget and feed the session the committed or debounced one; rendering is synchronous CPU work, so avoid raw keystrokes for non-trivial documents. `TypstProvider` supplies shared defaults (Render Environment, Package Source), each overridable per session through `RenderSessionOptions`. The high-level `Typst` component is a thin view over a session. `TypstWorld` and `use_world_render` are the lower declarative seam for an application that already owns a Complete Typst World; they perform no World Preparation or composition. `use_typst_render` remains the imperative headless escape hatch.
 
-```rust,ignore
-use diotypst::{RenderEnvironment, SharedWorld, TypstView, TypstWorld};
+These components use Dioxus 0.7 and the `dioxus` and `html` features of `diotypst`.
 
-let world = RenderEnvironment::default()
-    .world_builder(project)
-    .html()
-    .build()?;
+```rust,no_run
+# #[cfg(all(feature = "dioxus", feature = "html"))]
+# mod example {
+use dioxus::prelude::*;
+use diotypst::{Project, RenderEnvironment, SharedWorld, TypstView, TypstWorld};
 
-rsx! {
-    TypstWorld {
-        world: SharedWorld::new(world),
-        view: TypstView::Html,
+#[component]
+fn Preview() -> Element {
+    let world = RenderEnvironment::default()
+        .world_builder(Project::from_source("= Preview"))
+        .html()
+        .build().expect("valid project");
+
+    rsx! {
+        TypstWorld {
+            world: SharedWorld::new(world),
+            view: TypstView::Html,
+        }
     }
 }
+# }
 ```
 
-```rust,ignore
+```rust,no_run
+# #[cfg(all(feature = "dioxus", feature = "html"))]
+# mod example {
 use dioxus::prelude::*;
 use diotypst::{Typst, TypstInput, TypstProvider, TypstProviderDefaults, TypstView};
 
@@ -434,27 +449,43 @@ fn App() -> Element {
         }
     }
 }
+# }
 ```
 
-```rust,ignore
+```rust,no_run
+# #[cfg(all(feature = "dioxus", feature = "html"))]
+# mod example {
+use dioxus::prelude::*;
 use diotypst::{RenderSessionOptions, TypstInput, TypstView, use_render_session};
 
-// Explicit rendering as signal wiring: the editor shows `editor`, the session
-// reads `committed`, and a Render button does `committed.set(editor())`.
-let session = use_render_session(
-    TypstInput::source(committed.read().clone()),
-    TypstView::Html,
-    RenderSessionOptions::new(),
-);
-// session.state()               -> Render State: current/stale artifact + diagnostics
-// session.preparation()         -> World Preparation phase + per-package progress
-// session.restart_preparation() -> retry failed package resolutions
+#[component]
+fn Editor() -> Element {
+    let mut editor = use_signal(|| String::from("= Draft"));
+    let mut committed = use_signal(|| editor());
+    let session = use_render_session(
+        TypstInput::source(committed()),
+        TypstView::Html,
+        RenderSessionOptions::new(),
+    );
+    let status = session.state().read().state().status();
+    rsx! {
+        textarea { value: editor(), oninput: move |event| editor.set(event.value()) }
+        button { onclick: move |_| committed.set(editor()), "Render" }
+        "Status: {status:?}"
+    }
+}
+# }
 ```
 
-Enable the `server` feature to mount an Axum-compatible Server Render Route at `/typst/render-download`:
+`session.preparation()` exposes per-package progress. Use `restart_preparation()`
+on a mutable session handle to retry failures.
 
-```rust,ignore
-let router = axum::Router::new().merge(diotypst::server_render_download_router());
+Enable `server` and the desired export features to mount a Server Render Route
+at `/typst/render-download` with Axum 0.8:
+
+```rust
+# #[cfg(feature = "server")]
+let router: axum::Router = axum::Router::new().merge(diotypst::server_render_download_router());
 ```
 
 The route accepts a `ServerRenderRequest` containing a Typst Project, a Render Environment, the requested download format, and a suggested filename; with the `serde` feature the project and environment are validated while deserializing the request. It renders through an explicit Project World and returns downloadable PDF (`application/pdf`), Page Image (`image/png`), or Page Image Archive (`application/zip`) responses. HTML artifacts are rejected as unsupported downloads.
@@ -518,7 +549,7 @@ markers. To preserve editor focus, pass
 for current pages. Use `driver.query(click.generation, move |layout|
 layout.jump_from_click(click.point)).await` and discard `None`. Similarly gate
 exports on `view.state.current_generation()` and use the exact queried layout.
-See the [two-view demo](https://github.com/sagikazarmark/diotypst/blob/main/demo/src/examples/live.rs) for edits, navigation,
+See the [two-view demo](https://github.com/sagikazarmark/typkit/blob/main/demo/src/examples/live.rs) for edits, navigation,
 overlays, and single or multipage SVG downloads.
 
 ### Browser resources
@@ -538,7 +569,11 @@ always creates a ZIP.
 
 ## Demo
 
-The [demo](https://github.com/sagikazarmark/diotypst/tree/main/demo) is a Dioxus app that shows the headless API in a UI shell. The web build renders semantic HTML through an explicit Render Now action or an opt-in debounced live preview, then prepares client-side PDF and Page Image Archive downloads. The server build posts Typst Project input to a Server Render Route for PDF and Page Image Archive downloads. It deploys as a Cloudflare Worker serving the static SPA plus the package proxy.
+The [demo](https://github.com/sagikazarmark/typkit/tree/main/demo) shows the
+headless API in a Dioxus app. Try explicit or debounced HTML rendering and
+client-side PDF and Page Image Archive downloads. The native fullstack build
+also offers server-rendered downloads. The Worker serves the static app and
+package proxy.
 
 From the repository root, in its devenv shell:
 
@@ -563,21 +598,21 @@ dx serve --fullstack \
   package-acquisition tier (Package Sources, Bundles, and Policies), re-exported
   through `typst-embed`.
 
-Re-exported items are part of this crate's public API, and the four crates are released
-in lockstep at one version, so a `diotypst` type is the same type as its `typst-embed` or
-`typst-package-source` original. Both crates are also re-exported whole, so anything not
+All six Typkit crates share one release version. Re-exported items are part of
+this crate's public API. Both `typst-embed` and `typst-package-source` are also
+re-exported whole, so anything not
 lifted to the root is reachable as `diotypst::typst_embed::…` or
 `diotypst::typst_package_source::…` without adding a direct dependency.
 
-See the [workspace README](https://github.com/sagikazarmark/diotypst) for the full
+See the [Typkit README](https://github.com/sagikazarmark/typkit) for the full
 documentation, design terminology, and live examples.
 
 ## License
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/sagikazarmark/diotypst/blob/main/LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](https://github.com/sagikazarmark/diotypst/blob/main/LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- [Apache License, Version 2.0](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-APACHE)
+- [MIT license](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-MIT)
 
 at your option.
 

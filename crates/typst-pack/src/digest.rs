@@ -12,7 +12,7 @@ use sha2::{Digest as _, Sha256};
 /// File and font container digests are the SHA-256 of the exact bytes.
 /// Package tree digests, pack identities, and compilation identities are
 /// SHA-256 of a documented, domain-separated preimage (see the
-/// [pack format](https://github.com/sagikazarmark/typst-pack/blob/main/docs/reference/pack-format.md#digests)).
+/// [pack format](https://github.com/sagikazarmark/typkit/blob/main/docs/reference/pack-format.md#digests)).
 ///
 /// A digest parses from and displays as the same text, so one can be stored
 /// or passed on the command line and read back, for example to check a pack

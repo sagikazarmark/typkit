@@ -13,7 +13,7 @@ use typst::text::FontInfo;
 
 const README: &str = include_str!("../README.md");
 
-// Doctests execute README examples; these checks protect issue #11's ordering and visibility requirements.
+// Doctests execute README examples; these checks protect diotypst#11's ordering and visibility requirements.
 #[test]
 fn readme_starts_with_a_complete_document_project_render_flow() {
     let first_rust_example = README

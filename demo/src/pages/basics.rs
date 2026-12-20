@@ -64,9 +64,9 @@ pub fn Home() -> Element {
             title: "Start with the README",
             action: Some(ExternalAction::new(
                 "Repository & docs",
-                "https://github.com/sagikazarmark/diotypst",
+                "https://github.com/sagikazarmark/typkit",
             )),
-            "The workspace includes typst-embed for Project Worlds, typst-package-source for packages, typst-session for incremental previews and diotypst for Dioxus integration. Design terminology lives in CONTEXT.md."
+            "Typkit includes typst-embed for Project Worlds, typst-package-source for packages, typst-session for incremental previews, diotypst for Dioxus, and the typst-pack library and CLI for portable projects."
         }
     }
 }

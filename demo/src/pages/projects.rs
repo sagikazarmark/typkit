@@ -80,7 +80,7 @@ pub fn ProjectPacks() -> Element {
         }
         DocsCallout {
             title: "The .typk format",
-            "The format is defined by the independent typst-pack crate: a Zip archive with a typst-pack.toml manifest, project/ files, exact dependency identities, and any embedded package or font data. Vendored Typst Universe packages stay verbatim .tar.gz archives on the registry side; a pack is the project-level exchange format."
+            "Typkit’s typst-pack crate defines the format: a ZIP archive with a typst-pack.toml manifest, project/ files, exact dependency identities, and any embedded package or font data. A Typst Universe .tar.gz archive carries just one package."
         }
     }
 }

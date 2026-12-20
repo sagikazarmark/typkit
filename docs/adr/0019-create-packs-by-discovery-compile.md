@@ -10,7 +10,7 @@ This ADR consolidates the creation decisions of ADR-0003, ADR-0004, ADR-0006,
 ADR-0008, and ADR-0011, revised by the August 2026 architecture review and the
 October 2026 simplification (`docs/research/2026-10-simplification.md`).
 Earlier ADRs, including the Resource Slot and Pack Override designs, are in git
-history (last at tag `v0.5.0`); this record does not depend on them.
+history (tag `typst-pack/v0.5.0`); this record does not depend on them.
 
 Typst offers no way to list the packages and fonts a document may use. The
 only reliable source is the set it actually requests while compiling. Project

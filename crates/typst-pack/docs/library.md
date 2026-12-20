@@ -12,7 +12,7 @@ examples on this page are compile-checked against the current source.
 ## Add the dependency
 
 ```console
-cargo add typst-pack --features embedded-fonts,fs
+cargo add typst-pack@0.10 --features embedded-fonts,fs
 ```
 
 All features are opt-in:
@@ -272,11 +272,11 @@ feature expands the downloaded `.tar.gz` into a `package::Tree`.
 The `opendal` feature reads projects, packages, fonts, and packs from
 caller-supplied OpenDAL operators and writes packs, extractions, and
 artifacts back. See the
-[OpenDAL guide](https://github.com/sagikazarmark/typst-pack/blob/main/crates/typst-pack/docs/opendal-integration.md).
+[OpenDAL guide](https://docs.rs/typst-pack/latest/typst_pack/opendal/).
 
 ## Guarantees
 
-The [library contract](https://github.com/sagikazarmark/typst-pack/blob/main/docs/reference/library-contract.md) describes identity,
+The [library contract](https://github.com/sagikazarmark/typkit/blob/main/docs/reference/library-contract.md) describes identity,
 dependency fulfillment, environment independence, limits, write policies,
-partial effects, and errors. The [pack format](https://github.com/sagikazarmark/typst-pack/blob/main/docs/reference/pack-format.md)
+partial effects, and errors. The [pack format](https://github.com/sagikazarmark/typkit/blob/main/docs/reference/pack-format.md)
 specifies the archive and every identity.

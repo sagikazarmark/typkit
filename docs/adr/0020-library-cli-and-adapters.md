@@ -10,7 +10,7 @@ This ADR consolidates ADR-0005, ADR-0007, ADR-0008, and ADR-0015, and replaces
 the filesystem confinement analysis in
 `docs/research/platform-confinement-guarantees.md`, as revised by the October
 2026 simplification (`docs/research/2026-10-simplification.md`). Earlier ADRs
-are in git history (last at tag `v0.5.0`); this record does not depend on them.
+are in git history (tag `typst-pack/v0.5.0`); this record does not depend on them.
 
 typst-pack is used as a Rust library and as a CLI that should feel like
 `typst`. Hosts differ in what they can read from: local files, object
@@ -18,10 +18,11 @@ storage, or bytes already in memory.
 
 ## Decision
 
-**Two crates, one release.** `crates/typst-pack` is the library;
-`crates/typst-pack-cli` is the `typst-pack` executable, depends on the same
-workspace version, and uses only the public library API. The library has no
-`cli` feature.
+**The CLI consumes the public library.** `crates/typst-pack` owns the pack
+API. `crates/typst-pack-cli` ships the `typst-pack` executable, depends on
+the library at the shared workspace version and uses only its public API.
+The library has no `cli` feature. Both ship with the other four Typkit
+crates in one [workspace release](0022-typkit-workspace.md).
 
 **An adapter-neutral core.** Pack construction, creation, compilation, archive
 encoding and decoding, extraction planning, and package archive expansion work
@@ -104,7 +105,9 @@ typst-pack.
 - New storage backends are new adapters over the same core, not new
   implementations of a storage trait, and a new format stored as bytes is a
   new module that every adapter can feed.
-- A build without `egress` cannot download, whatever its runtime configuration.
+- Without `egress` the pack filesystem adapter cannot download, whatever its
+  runtime configuration. A caller's OpenDAL operator or application package
+  source has its own transport policy.
 - Typst users can rely on existing knowledge; each Typst upgrade includes a
   CLI parity review.
 - Every embedded Typst upgrade is a breaking release of the library, so its

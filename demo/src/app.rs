@@ -73,7 +73,7 @@ fn DemoLayout() -> Element {
                 home: Route::Home {},
                 mark: "dt",
                 name: "diotypst",
-                github_url: "https://github.com/sagikazarmark/diotypst",
+                github_url: "https://github.com/sagikazarmark/typkit",
             }
             div { class: "mx-auto w-full max-w-7xl lg:flex lg:gap-8 lg:px-6",
                 Sidebar {
@@ -106,11 +106,11 @@ fn DemoLayout() -> Element {
                 }
             }
             DemoFooter {
-                description: "A docs-by-example gallery for the diotypst library.",
+                description: "Examples for diotypst, Typkit’s Dioxus integration.",
                 links: rsx! {
                     a {
                         class: "hover:text-base-content",
-                        href: "https://github.com/sagikazarmark/diotypst",
+                        href: "https://github.com/sagikazarmark/typkit",
                         target: "_blank",
                         rel: "noopener noreferrer",
                         "Repository"

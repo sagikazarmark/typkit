@@ -134,7 +134,7 @@ pub struct Compiled {
     /// Compiler and exporter warnings, in Typst's order.
     pub warnings: Vec<SourceDiagnostic>,
     /// The compilation identity; see the
-    /// [pack format](https://github.com/sagikazarmark/typst-pack/blob/main/docs/reference/pack-format.md#compilation-identity).
+    /// [pack format](https://github.com/sagikazarmark/typkit/blob/main/docs/reference/pack-format.md#compilation-identity).
     pub identity: Digest,
     /// The sources the compilation read.
     pub sources: Sources,

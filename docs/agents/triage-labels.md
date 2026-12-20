@@ -1,6 +1,6 @@
 # Triage Labels
 
-The skills use five canonical triage roles. This table maps them to this repo's GitHub labels.
+Use these five canonical roles across [Typkit issues](https://github.com/sagikazarmark/typkit/issues).
 
 | Canonical role | Tracker label | Meaning |
 | --- | --- | --- |

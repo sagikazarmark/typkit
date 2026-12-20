@@ -28,7 +28,7 @@ pub fn ServerRendering() -> Element {
             title: "The Server Render Route",
             action: Some(ExternalAction::new(
                 "diotypst README",
-                "https://github.com/sagikazarmark/diotypst/tree/main/crates/diotypst#dioxus-and-server-flows",
+                "https://github.com/sagikazarmark/typkit/blob/main/crates/diotypst/README.md#dioxus-and-server-flows",
             )),
             "The route accepts a ServerRenderRequest (a Typst Project, a Render Environment, format, filename) and returns PDF, Page Image, or Page Image Archive responses; deserialization validates the project and environment before rendering. HTML artifacts are rejected as unsupported downloads. The demo server also mounts the package proxy with the shared allowlist."
         }

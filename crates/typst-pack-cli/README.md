@@ -5,7 +5,7 @@ can compile on another machine. This is the command-line tool for the
 [`typst-pack`](https://crates.io/crates/typst-pack) library.
 
 ```console
-cargo install typst-pack-cli
+cargo install typst-pack-cli --locked
 ```
 
 ```console
@@ -15,9 +15,10 @@ typst-pack compile project.typk report.pdf
 typst-pack extract project.typk -o copy/
 ```
 
-See the [CLI guide](https://github.com/sagikazarmark/typst-pack/blob/main/docs/guides/cli.md)
+Download binaries from [Typkit releases](https://github.com/sagikazarmark/typkit/releases/latest).
+See the [CLI guide](https://github.com/sagikazarmark/typkit/blob/main/docs/guides/cli.md)
 for every task, or run `typst-pack <command> --help`.
 
 The package is licensed under either the MIT License or the Apache License 2.0.
 The license texts are available in the
-[source repository](https://github.com/sagikazarmark/typst-pack).
+[source repository](https://github.com/sagikazarmark/typkit#license).

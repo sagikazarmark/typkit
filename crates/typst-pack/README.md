@@ -1,7 +1,5 @@
 # typst-pack
 
-[![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/sagikazarmark/typst-pack/ci.yaml?style=flat-square)](https://github.com/sagikazarmark/typst-pack/actions/workflows/ci.yaml)
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/sagikazarmark/typst-pack/badge?style=flat-square)](https://securityscorecards.dev/viewer/?uri=github.com/sagikazarmark/typst-pack)
 [![crates.io](https://img.shields.io/crates/v/typst-pack?style=flat-square)](https://crates.io/crates/typst-pack)
 [![docs.rs](https://img.shields.io/docsrs/typst-pack?style=flat-square)](https://docs.rs/typst-pack)
 
@@ -43,11 +41,11 @@ write the same `.typk` files.
 ## CLI
 
 Download a prebuilt binary from the
-[latest release](https://github.com/sagikazarmark/typst-pack/releases/latest),
+[latest Typkit release](https://github.com/sagikazarmark/typkit/releases/latest),
 or build from source:
 
 ```console
-cargo install typst-pack-cli
+cargo install typst-pack-cli --locked
 ```
 
 Pack a project, look inside, compile it, and get the editable project back:
@@ -68,7 +66,7 @@ always available.
 
 ```console
 # Make the pack fully self-contained by embedding the fonts it uses:
-typst-pack create project/main.typ project.typk --embed-fonts
+typst-pack create project/main.typ project.typk --embed-fonts --include-typst-embedded-fonts
 
 # Keep files out of the pack with Gitignore rules:
 echo ".git/" >> project/.typkignore
@@ -83,14 +81,14 @@ typst-pack compile project.typk "page-{0p}.png" --ppi 300 --pages 1-3
 typst-pack compile project.typk --offline
 ```
 
-The [CLI guide](https://github.com/sagikazarmark/typst-pack/blob/main/docs/guides/cli.md)
+The [CLI guide](https://github.com/sagikazarmark/typkit/blob/main/docs/guides/cli.md)
 covers every command: choosing project files, vendoring packages, embedding
 fonts, discovery variants, inputs, output formats, extraction, and pipes.
 
 ## Library
 
 ```console
-cargo add typst-pack --features embedded-fonts,fs
+cargo add typst-pack@0.10 --features embedded-fonts,fs
 ```
 
 The core needs no features. `fs` reads projects, packages, and fonts from the
@@ -132,14 +130,14 @@ fonts a document uses, start from one of these:
 | Pack in-memory files, supplying packages and fonts yourself | [`create`](https://docs.rs/typst-pack/latest/typst_pack/create/fn.create.html) |
 | Find a pack's external packages and fonts on disk | [`fs::Host::resolve`](https://docs.rs/typst-pack/latest/typst_pack/fs/struct.Host.html#method.resolve) |
 | Compile a pack | [`compile`](https://docs.rs/typst-pack/latest/typst_pack/compile/fn.compile.html) |
-| Read and write packs through object storage | [OpenDAL guide](https://github.com/sagikazarmark/typst-pack/blob/main/crates/typst-pack/docs/opendal-integration.md) |
+| Read and write packs through object storage | [OpenDAL guide](https://docs.rs/typst-pack/latest/typst_pack/opendal/) |
 
-The [library guide](https://github.com/sagikazarmark/typst-pack/blob/main/docs/guides/library.md)
+The [library guide](https://github.com/sagikazarmark/typkit/blob/main/crates/typst-pack/docs/library.md)
 walks through these with examples and lists every crate feature.
 
 ## See it in action
 
-- [diotypst](https://github.com/sagikazarmark/diotypst): Typst integration for
+- [diotypst](https://github.com/sagikazarmark/typkit/tree/main/crates/diotypst): Typst integration for
   [Dioxus](https://dioxuslabs.com) apps, which reads and writes `.typk` packs
   in the browser with this library.
 - [Live demo](https://typst-demo.dioxus.cc/): diotypst rendering Typst
@@ -147,40 +145,26 @@ walks through these with examples and lists every crate feature.
 
 ## Documentation
 
-Guides:
-
-- [CLI guide](https://github.com/sagikazarmark/typst-pack/blob/main/docs/guides/cli.md)
-- [Library guide](https://github.com/sagikazarmark/typst-pack/blob/main/docs/guides/library.md)
-- [OpenDAL guide](https://github.com/sagikazarmark/typst-pack/blob/main/crates/typst-pack/docs/opendal-integration.md)
-
-Reference:
-
 - [API reference](https://docs.rs/typst-pack) on docs.rs
-- [Pack format](https://github.com/sagikazarmark/typst-pack/blob/main/docs/reference/pack-format.md):
+- [Pack format](https://github.com/sagikazarmark/typkit/blob/main/docs/reference/pack-format.md):
   the archive, manifest, digests, and identities
-- [Library contract](https://github.com/sagikazarmark/typst-pack/blob/main/docs/reference/library-contract.md):
+- [Library contract](https://github.com/sagikazarmark/typkit/blob/main/docs/reference/library-contract.md):
   guarantees about identity, environment independence, limits, writes, and errors
-- [CLI parity inventory](https://github.com/sagikazarmark/typst-pack/blob/main/docs/reference/cli-parity.md):
+- [CLI parity inventory](https://github.com/sagikazarmark/typkit/blob/main/docs/reference/cli-parity.md):
   how the CLI follows and differs from `typst compile`
 
 ## Development
 
-The development environment is defined with [devenv](https://devenv.sh), and
-CI runs the [just](https://just.systems) recipes in it. Minimum verification:
-
-- `just ci`
-- `just test-cli-parity` (x86_64 Linux only)
-
-`just` lists every recipe. Maintainers changing the embedded compiler must
-follow the
-[embedded Typst upgrade procedure](https://github.com/sagikazarmark/typst-pack/blob/main/docs/development/embedded-typst-upgrade.md).
+See [Contributing to Typkit](https://github.com/sagikazarmark/typkit/blob/main/CONTRIBUTING.md)
+for local checks and the
+[embedded Typst upgrade procedure](https://github.com/sagikazarmark/typkit/blob/main/docs/development/embedded-typst-upgrade.md).
 
 ## License
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/sagikazarmark/typst-pack/blob/main/LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](https://github.com/sagikazarmark/typst-pack/blob/main/LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- [Apache License, Version 2.0](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-APACHE)
+- [MIT license](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-MIT)
 
 at your option.
 

@@ -11,7 +11,7 @@ Packages resolve ahead of rendering, never implicitly mid-compile, through the a
 wasm) or its synchronous sibling `SyncPackageSource`. Sources compose in ordered chains,
 and any source can be gated by a serializable `PackagePolicy` allowlist/denylist.
 
-The base build depends only on `typst-syntax`, so package tooling, including registries,
+The only Typst dependency in the base build is `typst-syntax`, so package tooling, including registries,
 proxies, vendoring, CI, and serverless workers, compiles without the Typst compiler or any render
 backend, including on wasm.
 
@@ -19,7 +19,7 @@ backend, including on wasm.
 
 ```toml
 [dependencies]
-typst-package-source = "0.3"
+typst-package-source = "0.10"
 ```
 
 ## Quick Start
@@ -94,7 +94,9 @@ whole chain with `GatedPackages` to check policy before any lookup.
 
 On wasm32, use `typst-package-source` directly with `features = ["browser"]`:
 
-```rust
+```rust,no_run
+# #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+# async fn fetch() -> Result<(), typst_package_source::PackageResolveError> {
 use typst_package_source::{FetchPackageSource, PackagePolicy, PackageSource};
 
 let source = FetchPackageSource::proxy().with_policy(
@@ -102,6 +104,8 @@ let source = FetchPackageSource::proxy().with_policy(
 );
 let spec = "@preview/example:1.0.0".parse().expect("valid spec");
 let bundle = source.resolve(&spec).await?;
+# Ok(())
+# }
 ```
 
 `proxy()` uses `/typst/packages`; the server enforces its own policy.
@@ -116,6 +120,8 @@ With `inspect`, read files first, then choose the namespace using the declared
 name and version. The host decides file types, policies and user-facing messages.
 
 ```rust
+# #[cfg(feature = "inspect")]
+# mod example {
 use typst_package_source::{PackageArchive, PackageArchiveError, PackageBundle};
 
 fn upload(bytes: &[u8], namespace: &str) -> Result<PackageBundle, PackageArchiveError> {
@@ -125,6 +131,7 @@ fn upload(bytes: &[u8], namespace: &str) -> Result<PackageBundle, PackageArchive
     println!("{}:{} ({})", info.name, info.version, info.entrypoint);
     package.into_bundle(namespace)
 }
+# }
 ```
 
 For ZIP use `PackageArchive::from_zip` (`zip`). To ignore Finder metadata,
@@ -161,10 +168,8 @@ construction, and the response header constants. Adapters do the IO: an axum rou
 
 ## Related Crates
 
-This crate is the package-acquisition tier of the
-[diotypst](https://github.com/sagikazarmark/diotypst) workspace:
-`typst-package-source` (typst-syntax tier) → `typst-embed` (worlds and rendering) →
-`diotypst` (Dioxus integration). Both higher-level crates re-export this crate.
+Two other [Typkit](https://github.com/sagikazarmark/typkit) crates re-export
+this crate: `typst-embed` (worlds and rendering) and `diotypst` (Dioxus integration).
 Enable `browser`, `inspect` or `zip` directly on `typst-package-source` for
 standalone acquisition or upload handling.
 
@@ -172,8 +177,8 @@ standalone acquisition or upload handling.
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/sagikazarmark/diotypst/blob/main/LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](https://github.com/sagikazarmark/diotypst/blob/main/LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- [Apache License, Version 2.0](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-APACHE)
+- [MIT license](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-MIT)
 
 at your option.
 

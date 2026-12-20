@@ -2,7 +2,7 @@
 //! pack's content.
 //!
 //! See the
-//! [pack format](https://github.com/sagikazarmark/typst-pack/blob/main/docs/reference/pack-format.md)
+//! [pack format](https://github.com/sagikazarmark/typkit/blob/main/docs/reference/pack-format.md)
 //! for the layout and verification rules.
 
 mod container;

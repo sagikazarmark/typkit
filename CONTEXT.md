@@ -1,8 +1,36 @@
-# Typst Pack
+# Typkit glossary
 
-Domain terms used across typst-pack. Decisions live in `docs/adr/`; exact
-formats and guarantees live in `docs/reference/pack-format.md` and
-`docs/reference/library-contract.md`.
+An application edits a **Typst Project** and supplies a **Render Environment**.
+A **Pack** captures a project snapshot and exact resource requirements for
+exchange. A **Live Session** retains an incremental world for previews.
+See the [workspace decision](docs/adr/0022-typkit-workspace.md) for ownership,
+the [pack format](docs/reference/pack-format.md) for encodings and the
+[library contract](docs/reference/library-contract.md) for guarantees.
+
+## Projects and exchange
+
+**Typst Project** (`typst_embed::Project`):
+One root entrypoint plus explicit files, assets and data addressed by project
+paths. A project can be edited before packages or fonts are available.
+_Avoid_: Document Bundle, DocumentWorkspace, loose source string, resolved packages
+
+**Root Entrypoint**:
+The Project Path that Typst treats as `World::main` for a Typst Project.
+_Avoid_: Main file embedded in a loader, ambient current document
+
+**Project File** (`ProjectFile`):
+A named byte resource inside a Typst Project, addressed by a Project Path and available for includes, images, fonts, or data loading.
+_Avoid_: loose file, external asset, host file
+
+**Project Path** (Typst's `VirtualPath`):
+A normalized Typst path inside a Typst Project; rooted and root-relative spellings normalize to the same path, and escaping paths are rejected.
+_Avoid_: parent-directory escape, host path
+
+**Project snapshot** (`typst_pack::ProjectSnapshot`):
+The entrypoint and complete file set at a point in time, validated for packing.
+When reading a directory, membership is structural: all regular files below
+the root except `.typk` paths and what the ignore file excludes. Compilation
+never selects project files.
 
 **Pack**:
 A validated, portable Typst project: one entrypoint, its project files, and the
@@ -12,6 +40,15 @@ requirement is embedded.
 **Pack archive (`.typk`)**:
 The ZIP representation of a pack. Its layout and encoding do not affect the
 pack's identity; decoded bytes become a pack only after verification.
+
+**Project Pack** (`typst_embed::ProjectPack`):
+The application view of a validated pack. It connects a Typst Project to
+embedded resources and exact external requirements. An untouched import can
+return the original archive bytes. Replacing the project preserves requirements
+without rediscovering them.
+_Avoid_: Project bundle, re-packed Universe archive, tar.gz project export
+
+## Packing and compilation
 
 **Pack format and project format**:
 A pack format encodes a whole pack losslessly; `.typk` is the only one. A
@@ -27,11 +64,6 @@ faces. Readers verify it against the archive's members.
 **Metadata**:
 A pack's descriptive name, description, and authors. It is not part of the
 pack's identity.
-
-**Project files and entrypoint**:
-Every regular file beneath the project root except pack archives and what the
-ignore file excludes, with the root-relative path of the main Typst file.
-Membership is structural; compilation never selects project files.
 
 **Ignore file (`.typkignore`)**:
 Gitignore-style rules at the root of a project directory that exclude files
@@ -58,7 +90,8 @@ containers: every face of a required container is available at compile time.
 The fonts shipped inside Typst itself, such as Libertinus Serif and New
 Computer Modern. Unrelated to whether a pack embeds a font: a pack records
 them as external unless its creator asks to embed them too.
-_Avoid_: bundled fonts
+The feature names are `embedded-fonts` in pack and `bundled-fonts` in embed
+and diotypst. Neither means the bytes have been stored inside an archive.
 
 **Requirement**:
 A package spec or font container a pack needs, with its digest and whether it
@@ -85,7 +118,7 @@ _Avoid_: representative compile
 An extra set of inputs for discovery. Creation compiles each variant too and
 requires the union of what any compile used.
 
-**Adapter**:
+**Pack storage adapter**:
 The part of typst-pack that reads projects, packages, and fonts from one kind
 of source and writes packs and outputs to it, around a core that does no I/O:
 the filesystem packer and the OpenDAL packer.
@@ -98,9 +131,10 @@ dependencies in a host, and compiling a pack takes its external requirements
 from one. Fonts are offered from a host without being read; only a font a
 document uses is loaded.
 
-**Egress**:
-Network access to download packages from the Typst Universe registry. Only an
-explicit capability grants it; compilation never has it.
+**Pack egress**:
+Permission for the filesystem adapter to download packages from Typst Universe
+during discovery or external fulfillment. The CLI's `--offline` disables
+downloads. Core pack compilation itself never has network access.
 
 **Input**:
 A `sys.inputs` value supplied per compilation: a string, or bytes read from a
@@ -132,29 +166,7 @@ Writing a pack's project files, and optionally its embedded packages and fonts,
 back into an editable directory tree. Each extracted file is a project file, a
 package file, or a font container.
 
----
-
-# Dioxus Typst
-
-Typst rendering concepts used by this crate and its demo.
-
-## Language
-
-**Typst Project** (`Project`):
-A renderable Typst document input: one root Typst entrypoint plus explicit files, assets, and data addressed by Project Paths.
-_Avoid_: Document Bundle, DocumentWorkspace, workspace vocabulary, loose source string, resolved packages
-
-**Root Entrypoint**:
-The Project Path that Typst treats as `World::main` for a Typst Project.
-_Avoid_: Main file embedded in a loader, ambient current document
-
-**Project File** (`ProjectFile`):
-A named byte resource inside a Typst Project, addressed by a Project Path and available for includes, images, fonts, or data loading.
-_Avoid_: loose file, external asset, host file
-
-**Project Path** (typst's `VirtualPath`):
-A normalized Typst path inside a Typst Project; rooted and root-relative spellings normalize to the same path, and escaping paths are rejected.
-_Avoid_: parent-directory escape, host path
+## Embedding and rendering
 
 **File Loader**:
 A synchronous lookup seam that returns Project File bytes by Project Path. Typst source files and binary files use the same byte resource; the Root Entrypoint is configured separately from the loader.
@@ -167,6 +179,10 @@ _Avoid_: Async World lookup, lazy network world, implicit package world
 **Render Environment**:
 The explicit reusable non-source base used to compose Complete Typst Worlds, including Package Bundles, the Font Set, the render date, and System Inputs. Clones may share immutable package storage and prepared font state; the environment remains a value describing render configuration, not a World.
 _Avoid_: Ambient host environment, hidden render state
+
+**Render Date**:
+The calendar date an application supplies for `datetime.today()`. The default
+is fixed, unlike the CLI's local clock or the pack library's absent document time.
 
 **System Inputs**:
 Explicit Typst values installed into the Typst library and visible to document code through `sys.inputs`.
@@ -192,16 +208,10 @@ _Avoid_: Preview blob, output file
 The latest successful Render Artifact shown while the current Typst Project has not rendered successfully.
 _Avoid_: Current preview, hidden failure
 
-**Render Policy**:
-The app-level rule that decides when a Typst Project should be rendered, realized as signal wiring: the value that reaches a Render Session's input, whether committed on an explicit user action or debounced from a live editing stream, is what renders. It is not a library scheduling mechanism.
-_Avoid_: Hidden rerendering, feeding raw keystrokes to a Render Session, debouncing the signal the editor widget displays
-
-**Render Session** (`RenderSession`):
-The declarative flow that keeps one Typst Project rendered: World Preparation and Render State behind one handle. Because rendering is deterministic, a session is reactive memoization of a pure function: it renders synchronously on mount and re-renders whenever its Typst Project, view, or Render Environment changes; preparation enrichment re-renders with the resolved Package Bundles. There is no imperative render trigger.
-_Avoid_: Ambient render loop, hidden rerendering, imperative render triggers, hand-chained preparation and render hooks
-
 **Render Capability**:
-An artifact format that is available for a given target and feature set. Mechanically, each format's backend is a build feature (`pdf`, `page-images`, `html`); requesting an absent capability is an explicit error.
+An artifact format available for a given target and feature set. The one-shot
+render API supports `pdf`, `page-images` and `html`; requesting an absent
+capability is an explicit error. Embed also offers typed `svg` export.
 _Avoid_: Silent fallback, hidden unsupported format
 
 **Page Image**:
@@ -220,6 +230,8 @@ _Avoid_: Multi-page PNG, repeated browser downloads
 A self-contained semantic HTML rendering of a Typst Project. It is not expected to be pixel-equivalent to PDF output or Page Images, and user-authored HTML artifacts should be treated as untrusted when embedded.
 _Avoid_: HTML page preview, pixel-perfect HTML
 
+## Package preparation
+
 **Package Source**:
 An explicit place a Typst Project may use during World Preparation to resolve Typst packages: the `PackageSource` trait plus implementations such as in-memory bundles, embedded archives, package directories, and registry downloads, composable in ordered chains.
 _Avoid_: Implicit network fetch, automatic package download
@@ -236,21 +248,20 @@ _Avoid_: Unlimited recompiles, mid-compile fetch by default
 A verbatim Typst Universe `.tar.gz` archive downloaded ahead of time for embedding into a binary, serving from disk, or proxying; never re-packed.
 _Avoid_: Re-packed archive, unpacked loose files as the exchange format
 
-**Project Pack**:
-A portable single-file `.typk` archive of a whole Typst Project: project files, exact package-tree and font-container requirements, and any vendored resources. The format belongs to the independent `typst-pack` crate; packages inside a pack are project-level cargo, not a replacement for Vendored Package Archives on the registry side.
-_Avoid_: Project bundle, re-packed Universe archive, tar.gz project export
-
 **Lazy Package Resolution**:
 The explicit opt-in exception (feature flag plus builder call) that lets a native Project World resolve packages synchronously mid-render through a synchronous Package Source.
 _Avoid_: Default behavior, ambient network during world lookup
 
 **Package Bundle**:
-A set of package files identified by an exact Typst package spec.
+A set of package files identified by an exact Typst package spec. Fulfilling
+a pack requirement additionally checks the digest of the package tree.
 _Avoid_: Loose package files, latest package alias
 
 **Observed Package Dependency**:
 An exact Package Spec that Typst requested during a preflight compile or render. It is evidence from one run, not the canonical package contract for a Typst Project or template.
 _Avoid_: Declared package, required package, complete dependency graph
+
+## Application resources
 
 **Project Import**:
 A user action that creates a Typst Project from selected files or a selected directory and identifies one Root Entrypoint.
@@ -263,6 +274,42 @@ _Avoid_: Silent overwrite, implicit empty root
 **Font Set**:
 The explicit collection of fonts available while rendering a Typst Project.
 _Avoid_: Ambient system fonts, hidden browser fonts
+
+**Diagnostic**:
+A Typst warning or error surfaced during rendering, ideally tied to a Typst source identity and source range. Project-built worlds may additionally map that identity to a Project Path.
+_Avoid_: Plain error string, silent render failure, project-only location
+
+## Live previews
+
+**Live Session** (`typst_session::Session`):
+The UI-independent owner of one incremental Project World. Edits change the
+input revision. Compilation updates diagnostics and, on success, the layout
+and SVG pages.
+
+**Snapshot and generation**:
+A snapshot describes preview state, including the last successful pages,
+which can be stale. Each compilation attempt has its own generation. Use
+the displayed layout generation to query the exact compiled sources; an
+older layout, uncompiled edits or a failed attempt invalidate navigation.
+This preview snapshot is distinct from a pack's project snapshot.
+
+**Driver**:
+An optional owner of a Live Session that batches edits and publishes state
+to subscribers. It can acquire missing packages from a supplied source.
+
+## Dioxus integration
+
+**Render Policy**:
+The app decides which signal reaches a Render Session: for example, a value
+committed on a button press or a debounced stream of edits.
+_Avoid_: Hidden rerendering, debouncing the signal the editor widget displays
+
+**Render Session** (`diotypst::RenderSession`):
+The declarative Dioxus flow combining World Preparation and Render State.
+It renders synchronously on mount and reacts to project, view and environment
+changes, including newly prepared packages. For shared incremental SVG
+previews, `diotypst/live` instead exposes views of a Live Session via its Driver.
+_Avoid_: Ambient render loop, imperative render triggers, hand-chained preparation and render hooks
 
 **Headless Component**:
 A Dioxus component that provides Typst rendering or download behavior without prescribing visual styling or fixed markup.
@@ -279,10 +326,6 @@ _Avoid_: Ambient current world, hidden document owner
 **Typst Component**:
 A high-level Dioxus component that composes and prepares a Complete Typst World for one document input, then delegates rendering to a World Render Flow for a selected view format, using provider defaults when present.
 _Avoid_: Headless render state, download action, implicit format switch
-
-**Diagnostic**:
-A Typst warning or error surfaced during rendering, ideally tied to a Typst source identity and source range. Project-built worlds may additionally map that identity to a Project Path.
-_Avoid_: Plain error string, silent render failure, project-only location
 
 **Download Action**:
 A user-triggered request to obtain a PDF, Page Image, or Page Image Archive for the current Typst Project, using a current successful render or rendering on demand.

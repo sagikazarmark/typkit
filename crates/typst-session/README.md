@@ -13,7 +13,7 @@ your own font bytes.
 
 ```toml
 [dependencies]
-typst-session = "0.3"
+typst-session = "0.10"
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
 ```
 

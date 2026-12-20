@@ -11,7 +11,7 @@ This crate owns the target-agnostic path from an explicit Typst Project and Rend
 
 ```toml
 [dependencies]
-typst-embed = "0.3"
+typst-embed = "0.10"
 ```
 
 ## Quick Start
@@ -145,11 +145,11 @@ assert!(pages[0].svg.starts_with("<svg"));
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Run the [example](https://github.com/sagikazarmark/diotypst/blob/main/crates/typst-embed/examples/compile_once.rs) from the workspace to write `scaled.pdf` and
+Run the [example](https://github.com/sagikazarmark/typkit/blob/main/crates/typst-embed/examples/compile_once.rs) from the workspace to write `scaled.pdf` and
 `scaled.svg` to `target/exports`, both from the same 100 × 50 pt page:
 
 ```sh
-cargo run -p typst-embed --features pdf,svg,bundled-fonts --example compile_once -- target/exports
+cargo run --locked -p typst-embed --features pdf,svg,bundled-fonts --example compile_once -- target/exports
 ```
 
 Reuse a layout only while the project, inputs, fonts, packages, date, features and target
@@ -174,8 +174,9 @@ lines and Unicode scalar columns with an exclusive end. In `é🙂 #oops`, `oops
 ## Package Sources
 
 Packages resolve through explicit Package Sources during World Preparation, before world
-construction, and land in the Render Environment as in-memory Package Bundles. Rendering never
-fetches. Sources compose in ordered chains and can be gated by an allowlist/denylist
+construction, and land in the Render Environment as in-memory Package Bundles. Only an
+explicitly configured native lazy source can resolve packages mid-render.
+Sources compose in ordered chains and can be gated by an allowlist/denylist
 `PackagePolicy`.
 
 The whole package layer lives in the [`typst-package-source`] crate, a typst-syntax-tier
@@ -229,8 +230,8 @@ The async `PackageSource` trait is the World Preparation seam. Enable `browser` 
 ## Project Packs
 
 The `pack` feature (wasm-safe) reads and writes Project Packs: single-file `.typk` archives of a
-whole Typst Project defined by the independent
-[`typst-pack`](https://github.com/sagikazarmark/typst-pack) crate. A pack carries the project
+whole Typst Project defined by the
+[`typst-pack`](https://docs.rs/typst-pack) crate. A pack carries the project
 files, exact package-tree and font-container requirements, and any vendored resources, so it
 converts straight into this crate's domain types:
 
@@ -325,15 +326,15 @@ let overlay = WorldOverlay::new(base)
 - [`diotypst`](https://crates.io/crates/diotypst): the Dioxus-facing crate built on this
   one; it re-exports the whole `typst-embed` API.
 
-See the [workspace README](https://github.com/sagikazarmark/diotypst) for the full
+See the [Typkit README](https://github.com/sagikazarmark/typkit) for the full
 documentation, design terminology, and live examples.
 
 ## License
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/sagikazarmark/diotypst/blob/main/LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](https://github.com/sagikazarmark/diotypst/blob/main/LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- [Apache License, Version 2.0](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-APACHE)
+- [MIT license](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-MIT)
 
 at your option.
 

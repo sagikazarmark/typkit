@@ -13,11 +13,13 @@ per-operation error vocabularies (about 120 error types), per-operation limits
 families with no custom call sites, parallel per-adapter type hierarchies, and
 specifications larger than the code they specified. The October 2026
 simplification (`docs/research/2026-10-simplification.md`) applied the
-conventions below. Earlier ADRs are in git history (last at tag `v0.5.0`);
-this record does not
-depend on them.
+conventions below. Earlier ADRs are in git history (tag `typst-pack/v0.5.0`);
+this record does not depend on them.
 
 ## Decision
+
+The API, error, limits and abstraction conventions below govern `typst-pack`
+and its adapters. The process rules apply across Typkit.
 
 **Public API.**
 

@@ -24,15 +24,12 @@ use typst_pack::{Pack, ProjectSnapshot, archive};
 /// The conventional file extension for Project Pack archives.
 pub const PROJECT_PACK_EXTENSION: &str = typst_pack::FILE_EXTENSION;
 
-/// A portable single-file archive (`.typk`) of a Typst Project.
+/// A validated pack viewed as a Typst Project and its dependencies.
 ///
-/// A Project Pack carries everything needed to render offline: the Typst
-/// Project itself, vendored Package Bundles, exact external package-tree
-/// requirements that must still be fulfilled, and the font containers of its
-/// Font Set, each either embedded or required externally by digest. The
-/// archive format is defined by the independent
-/// [`typst-pack`](https://github.com/sagikazarmark/typst-pack) crate; this
-/// type converts packs to and from this crate's domain types.
+/// Package trees and font containers are embedded or required externally by
+/// digest. Supply matching external resources before rendering. The
+/// [`typst-pack`](https://docs.rs/typst-pack) crate defines the `.typk` format;
+/// this adapter converts packs to and from this crate's domain types.
 #[derive(Clone, Debug)]
 pub struct ProjectPack {
     // Keep the validated pack for encoding. The render-facing views alone lack

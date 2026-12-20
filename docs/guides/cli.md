@@ -11,11 +11,13 @@ environment variables. The deliberate differences are listed in the
 ## Install
 
 Download a prebuilt binary from the
-[latest release](https://github.com/sagikazarmark/typst-pack/releases/latest),
-or build from source:
+[latest Typkit release](https://github.com/sagikazarmark/typkit/releases/latest).
+For the 0.10.0 shell installer, download
+[`typst-pack-cli-installer.sh`](https://github.com/sagikazarmark/typkit/releases/download/v0.10.0/typst-pack-cli-installer.sh)
+and run `sh typst-pack-cli-installer.sh`. Alternatively, build from crates.io:
 
 ```console
-cargo install typst-pack-cli
+cargo install typst-pack-cli --locked
 ```
 
 `typst-pack --version` prints the typst-pack version and the Typst release it
@@ -84,16 +86,16 @@ Fonts are recorded by digest and not stored by default. Compiling the pack
 then needs the same font files on the compiling machine. `typst-pack inspect`
 lists the font families a pack expects.
 
-Embed the fonts the document uses to make the pack self-contained:
+Embed the fonts the document uses:
 
 ```console
 typst-pack create project/main.typ --embed-fonts
 ```
 
-This stores every used font file except those Typst itself ships, which every
-typst-pack build provides; add `--include-typst-embedded-fonts` to store those
-as well. Mind font licenses before you redistribute a pack with embedded
-fonts.
+This stores every used font file except those Typst itself ships, which the
+CLI provides. Add `--include-typst-embedded-fonts` to store those as well,
+for example for a library build without `embedded-fonts`. Check font licenses
+before redistributing a pack with embedded fonts.
 
 Fonts are found the same way as in `typst compile`: system fonts, Typst's own
 fonts, and `--font-path` directories, controlled by `--ignore-system-fonts`,

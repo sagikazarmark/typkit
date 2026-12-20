@@ -2,8 +2,9 @@
 
 Typkit embeds one exact Typst release. Upstream Typst crates share internal
 types, so they must all resolve to that release. Local `typst-*` packages
-follow the Typkit version instead.
-`crates/typst-pack/embedded-typst.toml` declares it (`[typst] version`) and the
+follow the Typkit version instead. An engine change requires a coordinated
+breaking release of all six crates.
+`crates/typst-pack/embedded-typst.toml` declares the engine (`[typst] version`) and the
 official CLI used as the differential oracle (`[official-cli]`). `build.rs`
 exposes the version through `typst_pack::TYPST_VERSION` and the human-readable
 `typst_pack::VERSION`. The workspace tests check the pinning policy in
@@ -25,8 +26,8 @@ and note in the upgrade change what changed in:
 
 1. Pin every upstream Typst dependency in `[workspace.dependencies]` and
    `fuzz/Cargo.toml` to `=VERSION`. Update the demo's `typst_assets_version`
-   font tag. Refresh the root and demo lockfiles and resolve the separate
-   fuzz workspace (its lockfile is ignored). The gate checks all member and
+   font tag in the root `justfile`. Refresh the root and demo lockfiles and
+   resolve the separate fuzz workspace (its lockfile is ignored). The gate checks all member and
    nested manifests and requires each upstream Typst crate to resolve once
    at `VERSION` in each lockfile, including the fuzz lock when present.
 2. Set `[typst] version` in `embedded-typst.toml`. The running engine version
@@ -43,7 +44,9 @@ and note in the upgrade change what changed in:
 5. Update the prose that names the release: `docs/reference/cli-parity.md`,
    the module doc of `crates/typst-pack-cli/src/cli.rs`, the example manifest
    and `engine` example in `docs/reference/pack-format.md`, and the
-   advisory reasons in `deny.toml` and `.cargo/audit.toml`.
+   advisory reasons in `deny.toml` and `.cargo/audit.toml`. Check the root
+   and crate READMEs (including the session `typst-assets` example) and
+   ADR-0022. Keep version-specific upgrade notes historical.
 
 ## Compilation behavior revision
 
@@ -68,7 +71,7 @@ TYPST_PACK_TEST_BINARY=/path/to/packaged/typst-pack \
 cargo test --locked -p typst-pack-cli --all-features --test official_typst_cli
 ```
 
-Finish with `just ci` and `just test-cli-parity` (x86_64 Linux). Before a
-release, the release workflow runs the pin gate, extracts the cargo-dist
-Linux binary, installs the pinned official CLI, and runs the workspace tests,
-whose official CLI differential runs against that exact binary.
+Finish with `just ci` and `just test-cli-parity` (x86_64 Linux).
+[Cut release](releasing.md) runs the pin gate before registry publication.
+After tagging, dist checks the packaged Linux binary against the pinned
+official CLI in the workspace tests before hosting the GitHub release.

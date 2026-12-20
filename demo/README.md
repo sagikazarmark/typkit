@@ -1,7 +1,7 @@
-# demo
+# Typkit Dioxus demo
 
 A docs-by-example gallery for
-[`diotypst`](https://github.com/sagikazarmark/diotypst). Every page mounts a real
+[`diotypst`](../crates/diotypst/README.md). Every page mounts a real
 feature next to the **exact source that runs it** (rendered with the compile-time `code!`
 macro from [`dioxus-code`](https://crates.io/crates/dioxus-code)), so the snippet you read
 is guaranteed to be the code you see running. The whole app deploys as a Cloudflare Worker
@@ -59,9 +59,9 @@ PDF and Page Image Archive downloads.
 
 ## Prerequisites
 
-The root devenv shell supplies Rust 1.98, the `wasm32-unknown-unknown` target,
-npm, a wasm-capable LLVM Clang, `just`, and `dx`, `wasm-bindgen`, `worker-build` and
-Wrangler at the versions `Cargo.lock` pins. Without devenv, install the equivalent
+The root devenv shell supplies stable Rust, the `wasm32-unknown-unknown` target,
+npm, a wasm-capable LLVM Clang, `just` and Wrangler. It selects the Dioxus
+and Worker build tools from `demo/Cargo.lock`. Without devenv, install the equivalent
 tools yourself. Apple Clang cannot compile the `code!` highlighter for
 `wasm32-unknown-unknown`.
 
@@ -88,6 +88,8 @@ The package proxy and server download routes are unavailable in that mode.
 
 ## Build and deploy
 
+Run the `just` recipes from the repository root.
+
 ```sh
 just demo-build            # the Worker bundle: dist/public (the SPA) and dist/worker
 just demo-build-fullstack  # release build of the native fullstack app (not deployed)
@@ -108,13 +110,13 @@ pull requests and pushes to `main`. Production deployment and PR previews are di
 ```sh
 cd demo
 # Shared allowlist rules.
-cargo test
+cargo test --locked
 # Support helpers (native).
-cargo test --features server
+cargo test --locked --features server
 # Wasm SPA client (needs build/style.css, see above).
-cargo check --no-default-features --features web --target wasm32-unknown-unknown
+cargo check --locked --no-default-features --features web --target wasm32-unknown-unknown
 # Native fullstack server.
-cargo check --no-default-features --features server
+cargo check --locked --no-default-features --features server
 # Cloudflare Worker.
-cargo check --no-default-features --features worker --target wasm32-unknown-unknown
+cargo check --locked --no-default-features --features worker --target wasm32-unknown-unknown
 ```
