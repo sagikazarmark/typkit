@@ -10,16 +10,20 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   analyze:
     name: Analyze
     runs-on: ubuntu-latest
 
     permissions:
-      actions: read
+      actions: read # Inspect workflow runs.
       contents: read
-      id-token: write
-      security-events: write
+      id-token: write # Authenticate results to the Scorecard API.
+      security-events: write # Upload SARIF to code scanning.
 
     steps:
       - name: Checkout repository

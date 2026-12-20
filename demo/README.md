@@ -100,11 +100,8 @@ To run the built Worker locally, run `wrangler dev` from `demo/`. To deploy it, 
 just demo-deploy
 ```
 
-CI deploys automatically ([`demo.yaml`](../.github/workflows/demo.yaml)): pushes to
-`main` roll out to production, and pull requests upload a preview version (its URLs posted
-as a PR comment). Both jobs authenticate to Cloudflare with short-lived credentials from
-the Cloudflare STS service (GitHub OIDC), so the repository holds no Cloudflare secrets;
-preview only runs for same-repo, non-Dependabot PRs.
+[Demo CI](../.github/workflows/demo.yaml) runs the tests and verifies both bundles on
+pull requests and pushes to `main`. Production deployment and PR previews are disabled.
 
 ## Verify
 

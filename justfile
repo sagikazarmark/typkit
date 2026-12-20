@@ -32,7 +32,15 @@ test:
     cargo test --workspace --all-features --locked
 
 # Run the suites whose feature gates the all-features build would hide.
-test-features: test-core test-fs test-package-reading test-opendal test-cli
+test-features: test-core test-fs test-package-reading test-opendal test-cli test-isolated check-isolated-wasm
+
+# Check native dependency boundaries and test isolated selections beyond the pack suites.
+test-isolated:
+    bash scripts/check-feature-isolation.sh native
+
+# Check portable dependency boundaries and compile each selection for the browser.
+check-isolated-wasm:
+    bash scripts/check-feature-isolation.sh wasm
 
 # Run the featureless core suite, including identity compatibility checks.
 test-core:
@@ -75,14 +83,13 @@ test-fs: (check-no-egress "fs")
 
 # Test transport-free package archive expansion on its own.
 test-package-reading: (check-no-egress "package-reading")
-    cargo test --package typst-pack --no-default-features --features package-reading --locked --test package
+    cargo test --package typst-pack --no-default-features --features package-reading --locked
 
 # Run the OpenDAL suites with only their own features, audit the packaged feature graph, and build its docs.
 [env("RUSTDOCFLAGS", "--deny warnings")]
 test-opendal:
-    cargo test --package typst-pack --no-default-features --features opendal --locked --lib opendal::tests
-    cargo test --package typst-pack --no-default-features --features opendal --locked --test opendal_adapter
-    cargo test --package typst-pack --no-default-features --features opendal,package-reading --locked --test opendal_adapter
+    cargo test --package typst-pack --no-default-features --features opendal --locked
+    cargo test --package typst-pack --no-default-features --features opendal,package-reading --locked
     bash scripts/check-opendal-compatibility.sh
     cargo doc --package typst-pack --no-default-features --features opendal --no-deps --locked
 

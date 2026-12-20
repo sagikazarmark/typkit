@@ -1,0 +1,64 @@
+name: Demo
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_BUILD_JOBS: "3"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  # Build only. Production deployment and PR previews are disabled.
+  check:
+    name: ${{ matrix.recipe }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        recipe: [demo-test, demo-build, demo-build-fullstack]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
+        with:
+          devenv-version: "2.4.0"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: demo
+          key: ${{ matrix.recipe }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cmd-format: devenv shell -- {0}
+
+      - name: Run demo check
+        env:
+          RECIPE: ${{ matrix.recipe }}
+        run: devenv shell -- just "$RECIPE"
+
+      - name: Check frontend and Worker bundle
+        if: matrix.recipe == 'demo-build'
+        run: |
+          test -s demo/dist/public/index.html
+          test -s demo/dist/worker/index.js
+          test -s demo/dist/worker/index_bg.wasm
+
+      - name: Check fullstack bundle
+        if: matrix.recipe == 'demo-build-fullstack'
+        run: |
+          test -x demo/target/fullstack/server
+          test -s demo/target/fullstack/public/index.html
