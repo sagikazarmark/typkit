@@ -1,0 +1,89 @@
+[package]
+name = "diotypst"
+version = { workspace = true }
+description = "Typst integration primitives for Dioxus apps"
+edition = { workspace = true }
+rust-version = { workspace = true }
+license = { workspace = true }
+repository = { workspace = true }
+homepage = { workspace = true }
+keywords = ["typst", "dioxus", "typesetting", "pdf", "wasm"]
+categories = ["gui", "wasm", "web-programming"]
+
+[features]
+# The Dioxus integration is the point of this crate, so it is on by default.
+# Server-only builds of a fullstack app opt out with `default-features = false`.
+default = ["dioxus"]
+# Render Capabilities, forwarded to typst-embed; see its feature docs.
+pdf = ["typst-embed/pdf"]
+page-images = ["typst-embed/page-images"]
+html = ["typst-embed/html"]
+bundled-fonts = ["typst-embed/bundled-fonts"]
+dioxus = ["dep:dioxus", "dioxus/html", "dioxus/macro"]
+live = ["dioxus", "dioxus/mounted", "dep:typst-session"]
+serde = ["dep:serde", "typst-embed/serde"]
+server = ["dep:axum", "serde"]
+# Parse verbatim Typst Universe `.tar.gz` archives into Package Bundles (wasm-safe).
+archive = ["typst-embed/archive", "typst-package-source/browser"]
+# Serve unpacked packages from Typst CLI-style package directories (native).
+fs-packages = ["typst-embed/fs-packages"]
+# Download packages from a Typst Universe-style registry (native).
+download = ["archive", "fs-packages", "typst-embed/download"]
+# Built-in native HTTPS downloader from typst-kit (links OpenSSL through native-tls).
+system-downloader = ["download", "typst-embed/system-downloader"]
+# Native HTTPS downloader built on rustls: pure-Rust TLS, platform trust roots,
+# and no OpenSSL or system TLS library in the build (native).
+rustls-downloader = ["download", "typst-embed/rustls-downloader"]
+# Read and write portable `.typk` Project Pack archives (wasm-safe).
+pack = ["typst-embed/pack"]
+# Pre-download verbatim package archives for embedding (native).
+vendor = ["download", "typst-embed/vendor"]
+# Opt-in synchronous mid-render package resolution: the explicit exception to the
+# closed-world default, where a native Project World may reach a Package Source
+# during Typst world lookup. Off by default.
+lazy-packages = ["typst-embed/lazy-packages"]
+
+[dependencies]
+typst-embed = { workspace = true }
+typst-package-source = { workspace = true }
+typst-session = { workspace = true, features = ["driver"], optional = true }
+
+axum = { version = "0.8", default-features = false, features = ["json"], optional = true }
+dioxus = { version = "0.7", default-features = false, features = ["hooks", "signals"], optional = true }
+serde = { workspace = true, optional = true }
+thiserror = { workspace = true }
+typst = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+    "Blob",
+    "BlobPropertyBag",
+    "Document",
+    "Element",
+    "HtmlAnchorElement",
+    "HtmlElement",
+    "Node",
+    "Response",
+    "Url",
+    "Window",
+] }
+
+[dev-dependencies]
+bytes = "1"
+dioxus-ssr = "0.7"
+futures-util = { version = "0.3", default-features = false }
+serde_json = "1"
+tempfile = { workspace = true }
+tokio = { version = "1", features = ["macros", "rt", "test-util", "time"] }
+tower = { version = "0.5", features = ["util"] }
+typst-assets = { workspace = true, features = ["fonts"] }
+
+[package.metadata.docs.rs]
+# The API is feature-gated throughout; document all of it, and label each item
+# with the feature that unlocks it.
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
