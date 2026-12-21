@@ -167,25 +167,17 @@ impl FontSet {
         })
     }
 
-    #[cfg_attr(not(feature = "pack"), allow(dead_code))]
-    pub(crate) fn container_files_where(
-        &self,
-        mut predicate: impl FnMut(&[u8]) -> bool,
-    ) -> Vec<Vec<u8>> {
+    /// Visit each readable container once, stopping as soon as the caller
+    /// has found its matches. Only the caller decides which bytes to copy.
+    #[cfg(feature = "pack")]
+    pub(crate) fn container_files(&self) -> impl Iterator<Item = Bytes> {
         let store = self.font_store();
         let mut seen = std::collections::HashSet::new();
-        let mut files = Vec::new();
-        let mut index = 0;
-        while store.book().info(index).is_some() {
-            let font = store.font(index);
-            index += 1;
-            let Some(font) = font else { continue };
-            let identity = typst::utils::hash128(font.data());
-            if seen.insert(identity) && predicate(font.data()) {
-                files.push(font.data().to_vec());
-            }
-        }
-        files
+        (0..)
+            .take_while(|&index| store.book().info(index).is_some())
+            .filter_map(|index| store.font(index))
+            .filter(move |font| seen.insert(typst::utils::hash128(font.data())))
+            .map(|font| font.data().clone())
     }
 }
 
@@ -256,7 +248,7 @@ fn extend_with_font_files(
 ) {
     for data in font_files {
         let bytes = Bytes::new(Arc::clone(data));
-        for (index, mut info) in FontInfo::iter(data.as_ref()).enumerate() {
+        let mut push = |index, mut info: FontInfo| {
             if let Some(covered) = covered {
                 info.coverage = Coverage::from_vec(
                     info.coverage
@@ -268,10 +260,19 @@ fn extend_with_font_files(
             store.push((
                 BytesFace {
                     bytes: bytes.clone(),
-                    index: index as u32,
+                    index,
                 },
                 info,
             ));
+        };
+        if bytes.starts_with(b"ttcf") {
+            // FontInfo::iter skips unreadable faces. A book slot after a
+            // gap must still load the original collection index.
+            for font in Font::iter(bytes.clone()) {
+                push(font.index(), font.info().clone());
+            }
+        } else if let Some(info) = FontInfo::new(data, 0) {
+            push(0, info);
         }
     }
 }

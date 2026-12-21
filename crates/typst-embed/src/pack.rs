@@ -1,6 +1,7 @@
 mod builder;
 mod environment;
 mod error;
+mod fonts;
 mod metadata;
 mod requirements;
 

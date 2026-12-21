@@ -303,6 +303,66 @@ even for a pack with no external packages. Use `pack.verify_external_packages(&e
 to require **all** external packages, or `pack.render_environment_from(&env)`
 to build a complete environment with exact packages and fonts.
 
+### Resolving fonts while editing
+
+The strict environment builder checks packages first and stops at the first
+missing requirement. `pack.resolve_fonts` works independently of packages. It
+returns an explicit `FontSet` and **all** missing external font containers in
+pack order. An editor can preview the available subset with warnings; an app
+that requires exact fonts can reject that preview and show the missing digests.
+
+Pass the complete current project font list, starting with `pack.font_files()`.
+Omitting an embedded container removes it even if the host offers it. An
+external requirement survives omission: the exact file must come from the
+project or the host. Matching uses SHA-256 of the whole file, never family
+names or manifest face counts. The set keeps every readable face in pack
+order, then appends new project files once in upload order. Unrelated host
+fonts stay out. If you want ordinary host defaults for projects without
+external font pins, skip this restriction for those projects.
+
+```rust
+# #[cfg(feature = "pack")]
+# {
+# use typst_embed::{Project, ProjectPack, RenderEnvironment};
+# let file = typst_assets::fonts().next().unwrap();
+# let pack = ProjectPack::builder(Project::from_source("Draft"))
+#     .external_font_file(file).build()?;
+# let host = RenderEnvironment::builder().font_set(typst_embed::FontSet::empty()).build()?;
+let mut current = pack.font_files().to_vec(); // update on additions and removals
+// Check bundles at ingress, including those from a one-shot host environment.
+for bundle in host.package_bundles() {
+    pack.verify_package(bundle)?;
+}
+let (available, missing) = pack.resolve_fonts(
+    current.iter().map(Vec::as_slice), host.font_set(),
+)?;
+// Keep the host's packages, inputs and date. The app supplies project overrides.
+let preview = host.to_builder().font_set(available).build()?;
+for pin in &missing {
+    // Request the exact file; families are only hints.
+    let digest: String = pin.container_digest().iter().map(|b| format!("{b:02x}")).collect();
+    eprintln!("Missing {:?} (SHA-256: {digest})", pin.families());
+}
+# assert_eq!(missing.len(), 1);
+# let world = preview.world(pack.project().clone())?;
+# current.push(file.to_vec());
+# let (expected, missing) = pack.resolve_fonts(current.iter().map(Vec::as_slice), host.font_set())?;
+# assert!(missing.is_empty());
+# assert_ne!(world.environment().font_set(), &expected);
+# }
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+For export, resolve again when the project files or trusted host change,
+including edits made before the next UI update. Inside the current layout
+query, require `missing.is_empty()` **and**
+`layout.world().environment().font_set() == &expected`, where `expected` is
+the set for those independent, current inputs. This catches a direct driver
+replacement, including reordered or extra fonts. Recheck the accepted generation
+and inputs after awaiting the result. A previous successful resolution cannot
+authorize reuse. A fresh one-shot export can still use independently verified
+inputs. Apply the same package checks and other export policies on both paths.
+
 ### Editing a pack
 
 Keep the imported `ProjectPack`. An untouched `from_bytes` → `to_bytes` round trip

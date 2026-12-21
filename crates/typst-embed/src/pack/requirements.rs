@@ -78,13 +78,14 @@ impl ExternalFontRequirement {
         self.container_digest
     }
 
-    /// Return the distinct family names of the container's faces, in face
-    /// order.
+    /// Return the distinct families listed in the manifest, in face order.
+    /// These hints can be absent or inaccurate; match the container digest.
     pub fn families(&self) -> &[String] {
         &self.families
     }
 
-    /// Return the face indices within the container.
+    /// Return the informational face indices listed in the manifest.
+    /// Their count does not determine the number of readable faces.
     pub fn face_indices(&self) -> &[u32] {
         &self.face_indices
     }
@@ -120,9 +121,4 @@ pub(super) fn verify_external_package_requirements<'a>(
         expected.verify_tree(bundle)?;
     }
     Ok(())
-}
-
-/// The SHA-256 digest of exact font container bytes.
-pub(super) fn font_container_digest(data: &[u8]) -> [u8; 32] {
-    *typst_pack::Digest::of(data).as_bytes()
 }

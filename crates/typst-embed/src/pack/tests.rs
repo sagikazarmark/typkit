@@ -4,6 +4,8 @@ use pollster::block_on;
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
+mod fonts;
+
 /// Decode `.typk` bytes with the raw typst-pack reader, so the assertions
 /// below check the archive itself rather than our own round-trip.
 fn decode_pack(bytes: &[u8]) -> typst_pack::Pack {
@@ -124,7 +126,7 @@ fn project_pack_embeds_and_restores_font_files() {
     let read = ProjectPack::from_bytes(&bytes).expect("pack should parse back");
 
     assert_eq!(read.font_files(), std::slice::from_ref(&font));
-    assert_eq!(read.font_set().container_files_where(|_| true), [font]);
+    assert_eq!(read.font_set(), FontSet::from_font_files([font]));
 }
 
 #[test]
