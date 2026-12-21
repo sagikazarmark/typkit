@@ -15,6 +15,7 @@ workspace = true
 [features]
 default = []
 driver = ["dep:tokio", "dep:pollster", "dep:gloo-timers", "dep:wasm-bindgen-futures"]
+geometry = []
 
 [dependencies]
 comemo = "0.5.1"

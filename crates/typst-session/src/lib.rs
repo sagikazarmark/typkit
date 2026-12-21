@@ -2,6 +2,8 @@
 
 #[cfg(feature = "driver")]
 mod driver;
+#[cfg(feature = "geometry")]
+mod geometry;
 mod navigation;
 mod pages;
 
@@ -16,6 +18,8 @@ use web_time::Instant;
 
 #[cfg(feature = "driver")]
 pub use driver::{Closed, Driver, DriverState, Updates};
+#[cfg(feature = "geometry")]
+pub use geometry::{Caret, GlyphIndex, Line, Rect, Stop};
 pub use navigation::{Jump, PagePoint};
 pub use pages::RenderedPage;
 pub use typst_embed::{self, SvgOptions};
@@ -103,6 +107,8 @@ pub struct Session {
     generation: Generation,
     document: Option<PagedDocument>,
     state: Snapshot,
+    #[cfg(feature = "geometry")]
+    geometry: std::sync::Mutex<geometry::Cache>,
 }
 
 impl Session {
@@ -117,6 +123,8 @@ impl Session {
                 number: 0,
             },
             document: None,
+            #[cfg(feature = "geometry")]
+            geometry: Default::default(),
             state: Snapshot {
                 revision: 1,
                 report: None,
@@ -237,6 +245,8 @@ impl Session {
             world: &self.world,
             document: self.document.as_ref()?,
             pages: &self.state.pages,
+            #[cfg(feature = "geometry")]
+            geometry: &self.geometry,
         })
     }
 
@@ -244,6 +254,9 @@ impl Session {
     pub fn compile(&mut self) -> CompileReport {
         let start = Instant::now();
         self.generation.number += 1;
+        // Even identical frames can have new source offsets after an edit.
+        #[cfg(feature = "geometry")]
+        self.geometry.get_mut().unwrap().invalidate();
         // Exclude requests made by the host (e.g. completion queries).
         self.world.take_missing_packages();
         let result = compile_paged(&self.world);
@@ -304,6 +317,8 @@ pub struct Layout<'a> {
     world: &'a ProjectWorld,
     document: &'a PagedDocument,
     pages: &'a [RenderedPage],
+    #[cfg(feature = "geometry")]
+    geometry: &'a std::sync::Mutex<geometry::Cache>,
 }
 
 impl<'a> Layout<'a> {
@@ -312,7 +327,7 @@ impl<'a> Layout<'a> {
         self.world
     }
 
-    /// The full layout, including frames for an application-owned glyph index.
+    /// The full layout, including frames for custom geometry.
     pub fn document(&self) -> &'a PagedDocument {
         self.document
     }

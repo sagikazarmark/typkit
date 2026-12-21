@@ -6,6 +6,10 @@ use typst_embed::{
 };
 use typst_session::{Jump, Layout, PagePoint, Session, SvgOptions};
 
+#[cfg(feature = "geometry")]
+#[path = "session/geometry.rs"]
+mod geometry;
+
 const MAIN: &str = "main.typ";
 const DOC: &str = "#set page(width: 10cm, height: 6cm, margin: 1cm)\n= Title\n\nHello *world*, this is a test.\n\n#pagebreak()\nSecond page text.\n";
 
@@ -290,6 +294,13 @@ fn generated_runs_external_links_and_internal_destinations() {
     );
     assert_eq!(s.compile().errors, 0);
     let layout = current(&s);
+    #[cfg(feature = "geometry")]
+    {
+        let start = s.text(MAIN).unwrap().find("Outside").unwrap();
+        let glyphs = layout.glyphs();
+        assert_eq!(glyphs.stops()[0].src.start, start);
+        assert!(layout.caret_for_cursor(MAIN, 0).is_none());
+    }
     let generated = click_run(layout, "Ada");
     assert!(
         matches!(&generated, Jump::Text(text) if text == "Ada"),
@@ -376,6 +387,8 @@ fn same_size_package_changes_invalidate_layout_and_report_exact_misses() {
         };
         assert!(source.text().contains(word));
         assert_eq!(source.id().vpath().get_without_slash(), "lib.typ");
+        #[cfg(feature = "geometry")]
+        assert!(current(&s).glyphs().stops().is_empty());
     }
     let env = s
         .world()

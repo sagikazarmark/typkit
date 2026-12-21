@@ -81,11 +81,82 @@ incremental source; reparsing the same text can assign different spans.
 - `Jump::Source` includes the source (check its file ID for package origin) and
   a byte offset. `Jump::Text` returns a generated run without a source span.
   `Jump::Url` and `Jump::Page` leave link handling to the host.
-- For geometry, pair `layout.document().pages()` with `layout.pages()` in order.
-  Cache span-based geometry by `frame_hash` and resolve offsets for each generation
-  using `layout.world()`. For PDF, enable `pdf` on `typst-embed` and call
+- For PDF, enable `pdf` on `typst-embed` and call
   `export_pdf(layout.world(), layout.document(), &options)` through the same
   checked borrow. HTML needs its own compilation.
+
+## Carets and selections (`geometry` feature)
+
+Enable `features = ["geometry"]` on `typst-session` independently of `driver`.
+The first geometry query builds a `GlyphIndex` for the displayed generation.
+Rendering pages and following links do not build it. Clones of the returned
+`Arc` share snapshot data; always check the displayed generation again for a
+new interaction. The session reuses unresolved glyphs by `frame_hash` and
+resolves spans against the compiled sources anew after every compilation.
+
+```rust
+# #[cfg(feature = "geometry")]
+# {
+use typst_session::{Caret, Generation, Rect, Session};
+
+fn highlight(session: &Session, displayed: Generation, path: &str,
+             start: usize, end: usize) -> Option<(Caret, Vec<Rect>)> {
+    let layout = session.layout(displayed)?;
+    let file = layout.source(path)?.id();
+    let caret = layout.caret_for_cursor(path, end)?;
+    let rects = layout.glyphs().selection(file, start..end);
+    Some((caret, rects))
+}
+# use typst_session::typst_embed::{FontSet, Project, RenderEnvironment};
+# let env = RenderEnvironment::builder()
+#     .font_set(FontSet::from_font_files(typst_assets::fonts())).build()?;
+# let mut s = Session::new(env.world(Project::from_source("Draft"))?);
+# let token = s.compile().generation;
+# let (caret, rects) = highlight(&s, token, "main.typ", 0, 5).unwrap();
+# assert!(caret.exact && rects.len() == 1);
+# }
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+- Only project text leaves contribute stops. Offsets are UTF-8 bytes; invalid
+  boundaries give `None` or an empty selection. Coordinates are image points
+  including rendered bleed. Page numbers are zero-based occurrences, even for
+  repeated images. A repeated source range can have several highlights but a
+  caret returns just one position.
+- `caret` and `caret_for_cursor` mark glyph anchors as `exact`, including
+  byte-proportional interpolation inside a ligature. In markup gaps the
+  preceding glyph gives an approximate caret; before the first there is none.
+  `step` moves by glyph boundaries in source order. `vertical` and `line_bounds`
+  need a direct anchor. Check the returned file before moving across includes.
+- `offset_at` snaps to a stop even from whitespace. Use `jump_from_click` for
+  actual targets, including generated text, package sources and links.
+  `lines()` groups nearby baselines (0.5 pt tolerance) and orders stops by x.
+  Selection merges whole glyphs starting in the range into one box per line.
+  These are approximations for transformed text (unscaled font metrics),
+  complex clusters, bidirectional text and multi-column layouts.
+
+With both features, use the same session through `Driver::query`:
+
+```rust
+# #[cfg(all(feature = "driver", feature = "geometry"))]
+# {
+use typst_session::{Caret, Driver, Generation};
+
+async fn marker(driver: &Driver, displayed: Generation, path: String, byte: usize)
+    -> Option<Caret>
+{
+    driver.query(displayed, move |layout| layout.caret_for_cursor(&path, byte))
+        .await.flatten()
+}
+# }
+```
+
+Recheck the active project, displayed generation and cursor after awaiting.
+If you need to distinguish a rejected query from a missing glyph caret, keep
+the outer `Option` or try `positions_for_cursor` inside the same callback.
+
+Geometry adapted from Mark Sagi-Kazar's `typst-editor` (`crates/engine/src/glyphs.rs`
+and `layout.rs`, `a7382b1132572e774b4a526cae39b41ff8ec53ee`, MIT OR Apache-2.0).
 
 ## Scheduled previews (`driver` feature)
 
