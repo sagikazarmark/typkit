@@ -122,9 +122,9 @@ explicit version.
    registry checksums and no local patches, upgrading the editor before
    Typstform. Keep known-good downstream locks until these checks pass.
 
-Demo deployment is separate. Before enabling it, verify repository-specific
-`ci.deploy` permissions, credentials, preview aliases and `typst-demo.dioxus.cc`
-routing. At migration, retire obsolete publisher permissions, link the new
+The [Demo workflow](../../demo/README.md#build-and-deploy) deploys independently
+of crate releases, on pushes to `main` and eligible pull requests.
+At migration, retire obsolete publisher permissions, link the new
 repository from the originals and transfer relevant open issues. Archiving
 the old repositories requires separate owner confirmation.
 
