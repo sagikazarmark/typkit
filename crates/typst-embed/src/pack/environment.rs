@@ -1,7 +1,7 @@
-use super::ProjectPack;
 use super::error::ProjectPackError;
 use super::fonts::supply_candidates;
 use super::requirements::verify_external_package_requirements;
+use super::{ExternalFontRequirement, ProjectPack};
 use crate::{FontSet, PackageBundle, PackageBundleSet, RenderDate, RenderEnvironment};
 use std::collections::HashMap;
 use typst::foundations::{Dict, IntoValue};
@@ -131,14 +131,15 @@ impl<'a> ProjectPackEnvironmentBuilder<'a> {
             supplied_packages.get(spec)
         })?;
 
+        let mut supplied = self.font_files;
         let font_files = self
             .pack
-            .ordered_fonts(self.font_files, |_| true)
+            .as_pack()
+            .font_requirements()
+            .iter()
+            .map(|font| self.pack.font_bytes(font, &mut supplied))
             .collect::<Result<Vec<_>, _>>()
-            .map_err(|font| ProjectPackError::MissingExternalFont {
-                container_digest: font.container_digest(),
-                families: font.families().to_vec(),
-            })?;
+            .map_err(ExternalFontRequirement::missing)?;
 
         RenderEnvironment::builder()
             .package_bundles(

@@ -4,6 +4,7 @@ use pollster::block_on;
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
+mod edit;
 mod fonts;
 
 /// Decode `.typk` bytes with the raw typst-pack reader, so the assertions

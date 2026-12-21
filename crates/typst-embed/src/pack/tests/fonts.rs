@@ -183,6 +183,34 @@ faces = [{{ family = "Other", index = 77 }}]
 }
 
 #[test]
+fn foreign_face_lists_survive_file_edits_but_block_a_lossy_rebuild() {
+    let mut fonts = typst_assets::fonts();
+    let [first, second] = std::array::from_fn(|_| fonts.next().unwrap());
+    let pack = foreign_pack(first, second);
+    let bytes = pack.to_bytes().unwrap();
+    let host = FontSet::from_font_files([first, second]);
+    assert_eq!(
+        pack.clone()
+            .reconcile_dependencies(&[cetz_bundle(b"")], [], &host),
+        Err(ProjectPackError::ChangedFontRequirement {
+            digest: Digest::of(first)
+        })
+    );
+    let unchanged = pack
+        .clone()
+        .reconcile_dependencies(&[], [second], &host)
+        .unwrap();
+    assert_eq!(unchanged.to_bytes().unwrap(), bytes);
+    let edited = unchanged
+        .with_project(Project::from_source("Edited"))
+        .unwrap()
+        .reconcile_dependencies(&[], [], &FontSet::empty())
+        .unwrap();
+    let raw = super::decode_pack(&edited.to_bytes().unwrap());
+    assert_eq!(raw.font_requirements(), pack.as_pack().font_requirements());
+}
+
+#[test]
 fn manifest_face_lists_are_neither_match_filters_nor_slot_counts() {
     let mut fonts = typst_assets::fonts();
     let a = fonts.next().unwrap();

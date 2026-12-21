@@ -1,4 +1,5 @@
 mod builder;
+mod edit;
 mod environment;
 mod error;
 mod fonts;
@@ -215,6 +216,7 @@ impl ProjectPack {
     /// Start a fresh dependency list for this project and metadata. Supply
     /// complete resources for every dependency to keep, including external
     /// ones. Omitted dependencies are removed; building immediately removes all.
+    /// To retain external requirements, use [`Self::reconcile_dependencies`].
     /// For discovery by compilation, use [`typst_pack::create()`] separately.
     pub fn replace_dependencies(&self) -> ProjectPackBuilder {
         let mut builder = Self::builder(self.project.clone());

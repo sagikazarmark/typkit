@@ -26,6 +26,18 @@ impl ExternalPackageRequirement {
         self.tree_digest
     }
 
+    pub(super) fn verify_bundle(&self, bundle: &PackageBundle) -> Result<(), ProjectPackError> {
+        let tree = self.verify_tree(bundle)?;
+        // An imported digest alone cannot establish that the package declares
+        // the right identity. Reuse pack's declaration check when one is present.
+        if tree.file("typst.toml").is_some() {
+            Catalog::new()
+                .insert(self.spec.clone(), tree, false)
+                .map_err(|error| archive_error(&error))?;
+        }
+        Ok(())
+    }
+
     fn verify_tree(&self, bundle: &PackageBundle) -> Result<Tree, ProjectPackError> {
         if bundle.files().next().is_none() {
             return Err(ProjectPackError::EmptyExternalPackage {
@@ -89,6 +101,13 @@ impl ExternalFontRequirement {
     pub fn face_indices(&self) -> &[u32] {
         &self.face_indices
     }
+
+    pub(super) fn missing(self) -> ProjectPackError {
+        ProjectPackError::MissingExternalFont {
+            container_digest: self.container_digest,
+            families: self.families,
+        }
+    }
 }
 
 pub(super) fn verify_package(
@@ -98,15 +117,7 @@ pub(super) fn verify_package(
     let Some(expected) = requirements.iter().find(|r| r.spec() == bundle.spec()) else {
         return Ok(());
     };
-    let tree = expected.verify_tree(bundle)?;
-    // An imported digest alone cannot establish that the package declares
-    // the right identity. Reuse pack's declaration check when one is present.
-    if tree.file("typst.toml").is_some() {
-        Catalog::new()
-            .insert(expected.spec.clone(), tree, false)
-            .map_err(|error| archive_error(&error))?;
-    }
-    Ok(())
+    expected.verify_bundle(bundle)
 }
 
 pub(super) fn verify_external_package_requirements<'a>(

@@ -388,6 +388,78 @@ metadata alone changes the archive but not `pack.as_pack().identity()`. Project 
 can leave requirements stale or incomplete. Fulfilling an external requirement at
 render time checks the exact digest and does not change the pack.
 
+### Saving dependency edits
+
+Use `reconcile_dependencies` to keep **all external requirements** and edit
+the embedded resources. Start with `pack.package_bundles()` and `pack.font_files()`.
+Pass the complete current lists, including any exact fulfillments. Omission
+removes an embedded resource. Package specs must be unique; a changed tree at
+an embedded spec replaces it. External specs are always checked, even on a
+no-op. Fonts follow `resolve_fonts`: keep surviving order and dispositions,
+then append distinct new uploads once. Host fonts only supply exact matches.
+
+An editor can save world overrides and unshadowed downloads still installed
+by its driver. From the rest of the environment take only external pins:
+
+```rust
+# #[cfg(feature = "pack")]
+# {
+use typst_embed::{PackageBundle, ProjectPack, ProjectPackError, ProjectWorld};
+
+fn save_editor(
+    original: &ProjectPack, world: &ProjectWorld,
+    resolved: &[PackageBundle], fonts: &[Vec<u8>],
+) -> Result<Vec<u8>, ProjectPackError> {
+    let host = world.environment();
+    let mut selected = world.package_overrides().clone();
+    for bundle in resolved {
+        if selected.get(bundle.spec()).is_none()
+            && host.package_bundle(bundle.spec()) == Some(bundle)
+        {
+            selected.upsert(bundle.clone());
+        }
+    }
+    for spec in original.external_packages() {
+        if selected.get(spec).is_none() && let Some(bundle) = host.package_bundle(spec) {
+            selected.upsert(bundle.clone());
+        }
+    }
+    original.clone().with_project(world.project().clone())?
+        .reconcile_dependencies(selected.bundles(), fonts.iter().map(Vec::as_slice), host.font_set())?
+        .to_bytes()
+}
+# }
+```
+
+A form application can instead pass only its model's packages and current
+font files, with built-ins as candidates (`FontSet::empty()` for none).
+Assemble the project with its assets and form files first. Keep reserved
+path checks and metadata decisions, including preserving authors, in the app:
+
+```rust
+# #[cfg(feature = "pack")]
+# {
+use std::sync::Arc;
+use typst_embed::{FontSet, PackageBundle, Project, ProjectPack, ProjectPackError, ProjectPackMetadata};
+
+fn save_form(
+    original: &ProjectPack, project: Project, metadata: Option<ProjectPackMetadata>,
+    packages: &[PackageBundle], fonts: &[Arc<[u8]>], builtins: &FontSet,
+) -> Result<Vec<u8>, ProjectPackError> {
+    original.clone().with_project(project)?.with_metadata(metadata)
+        .reconcile_dependencies(packages, fonts.iter().map(AsRef::as_ref), builtins)?
+        .to_bytes()
+}
+# }
+```
+
+Fulfillment, duplicate font bytes and package file reordering alone preserve
+the original archive. File or metadata edits need no missing resources.
+Adding, replacing or removing a dependency requires **every** retained pin's
+exact bytes. If any are unavailable, or rebuilding would change a foreign
+font's face listing, the operation fails. Keep the original and retry with
+corrected inputs. For other policies:
+
 - To **replace** dependencies, `pack.replace_dependencies()` starts a builder with
   the same project and metadata and **no dependencies**. Add every resource to keep,
   supplying complete bytes even for external declarations. Omitted resources are
