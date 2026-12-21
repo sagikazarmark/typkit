@@ -1,5 +1,7 @@
-use super::error::ProjectPackError;
+use super::{ProjectPackError, archive_error};
 use crate::{PackageBundle, PackageSpec};
+use typst_pack::PackIssue;
+use typst_pack::package::{Catalog, Tree};
 
 /// An exact Complete Package Tree that must be fulfilled outside a Project Pack.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -22,6 +24,26 @@ impl ExternalPackageRequirement {
     /// format.
     pub fn tree_digest(&self) -> [u8; 32] {
         self.tree_digest
+    }
+
+    fn verify_tree(&self, bundle: &PackageBundle) -> Result<Tree, ProjectPackError> {
+        if bundle.files().next().is_none() {
+            return Err(ProjectPackError::EmptyExternalPackage {
+                spec: self.spec.clone(),
+            });
+        }
+        let tree = Tree::new(bundle.files()).map_err(|error| {
+            archive_error(&PackIssue::InvalidPackage {
+                spec: self.spec.clone(),
+                issues: error.issues,
+            })
+        })?;
+        if tree.digest().as_bytes() != &self.tree_digest {
+            return Err(ProjectPackError::MismatchedExternalPackage {
+                spec: self.spec.clone(),
+            });
+        }
+        Ok(tree)
     }
 }
 
@@ -68,16 +90,22 @@ impl ExternalFontRequirement {
     }
 }
 
-/// Compute the `.typk` package tree digest of a Package Bundle.
-pub(super) fn package_tree_digest(bundle: &PackageBundle) -> Result<[u8; 32], ProjectPackError> {
-    if bundle.files().next().is_none() {
-        return Err(ProjectPackError::EmptyExternalPackage {
-            spec: bundle.spec().clone(),
-        });
+pub(super) fn verify_package(
+    requirements: &[ExternalPackageRequirement],
+    bundle: &PackageBundle,
+) -> Result<(), ProjectPackError> {
+    let Some(expected) = requirements.iter().find(|r| r.spec() == bundle.spec()) else {
+        return Ok(());
+    };
+    let tree = expected.verify_tree(bundle)?;
+    // An imported digest alone cannot establish that the package declares
+    // the right identity. Reuse pack's declaration check when one is present.
+    if tree.file("typst.toml").is_some() {
+        Catalog::new()
+            .insert(expected.spec.clone(), tree, false)
+            .map_err(|error| archive_error(&error))?;
     }
-    let tree = typst_pack::package::Tree::new(bundle.files())
-        .map_err(|error| super::archive_error(&error))?;
-    Ok(*tree.digest().as_bytes())
+    Ok(())
 }
 
 pub(super) fn verify_external_package_requirements<'a>(
@@ -89,11 +117,7 @@ pub(super) fn verify_external_package_requirements<'a>(
             get(&expected.spec).ok_or_else(|| ProjectPackError::MissingExternalPackage {
                 spec: expected.spec.clone(),
             })?;
-        if package_tree_digest(bundle)? != expected.tree_digest {
-            return Err(ProjectPackError::MismatchedExternalPackage {
-                spec: expected.spec.clone(),
-            });
-        }
+        expected.verify_tree(bundle)?;
     }
     Ok(())
 }

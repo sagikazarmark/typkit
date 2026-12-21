@@ -93,6 +93,11 @@ check typst-embed
 exclude typst-pack typst-pdf typst-render typst-kit/datetime
 check typst-embed pack
 require typst-pack typst-kit/datetime
+exclude typst-package-source/archive typst-package-source/browser
+
+check diotypst pack
+require typst-embed/pack typst-pack typst-kit/datetime
+exclude dioxus typst-session typst-package-source/archive typst-package-source/browser
 
 for feature in "" driver; do
   check typst-session "$feature"

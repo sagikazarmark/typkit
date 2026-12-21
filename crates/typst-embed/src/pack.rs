@@ -14,8 +14,8 @@ pub use metadata::ProjectPackMetadata;
 pub use requirements::{ExternalFontRequirement, ExternalPackageRequirement};
 
 use crate::{
-    FontSet, PackageBundle, PackageBundleSet, PackageSpec, Project, RenderEnvironment,
-    RenderEnvironmentError,
+    FontSet, PackageBundle, PackageBundleSet, PackageResolveError, PackageResolveFuture,
+    PackageSource, PackageSpec, Project, RenderEnvironment, RenderEnvironmentError,
 };
 use requirements::verify_external_package_requirements;
 use std::sync::Arc;
@@ -244,6 +244,36 @@ impl ProjectPack {
         &self.external_package_requirements
     }
 
+    /// Check one incoming bundle without requiring other packages to be present.
+    ///
+    /// A matching external requirement needs a nonempty, valid tree with the
+    /// exact digest. If present, `typst.toml` must declare the package name and
+    /// version. Other specs pass through unchecked, including new imports.
+    /// Use [`Self::verify_external_packages`] to check for missing packages too.
+    pub fn verify_package(&self, bundle: &PackageBundle) -> Result<(), ProjectPackError> {
+        requirements::verify_package(&self.external_package_requirements, bundle)
+    }
+
+    /// Wrap an async source with [`Self::verify_package`], retaining only the
+    /// source and a snapshot of this pack's external package requirements.
+    ///
+    /// Even with no requirements, a returned bundle must have the requested
+    /// spec. A failed check yields [`PackageResolveError::Malformed`] for that
+    /// request. Source errors pass through unchanged; the caller owns retries.
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(
+            clippy::arc_with_non_send_sync,
+            reason = "sources use Arc on both targets but browser futures can be local"
+        )
+    )]
+    pub fn checked_source(&self, source: Arc<dyn PackageSource>) -> Arc<dyn PackageSource> {
+        Arc::new(CheckedSource {
+            source,
+            requirements: self.external_package_requirements.clone(),
+        })
+    }
+
     /// Verify that an environment fulfills every exact external package-tree
     /// requirement carried by this pack.
     pub fn verify_external_packages(
@@ -315,6 +345,32 @@ impl ProjectPack {
         bundles: impl IntoIterator<Item = PackageBundle>,
     ) -> Result<RenderEnvironment, ProjectPackError> {
         self.environment_builder().package_bundles(bundles).build()
+    }
+}
+
+struct CheckedSource {
+    source: Arc<dyn PackageSource>,
+    requirements: Vec<ExternalPackageRequirement>,
+}
+
+impl PackageSource for CheckedSource {
+    fn resolve<'a>(&'a self, spec: &'a PackageSpec) -> PackageResolveFuture<'a> {
+        Box::pin(async move {
+            let bundle = self.source.resolve(spec).await?;
+            if bundle.spec() != spec {
+                return Err(PackageResolveError::Malformed {
+                    spec: spec.clone(),
+                    message: format!("source returned {} instead", bundle.spec()),
+                });
+            }
+            requirements::verify_package(&self.requirements, &bundle).map_err(|error| {
+                PackageResolveError::Malformed {
+                    spec: spec.clone(),
+                    message: error.to_string(),
+                }
+            })?;
+            Ok(bundle)
+        })
     }
 }
 

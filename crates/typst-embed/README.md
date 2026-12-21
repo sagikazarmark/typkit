@@ -270,6 +270,39 @@ containers: every face of a packed font file or collection is available to the d
 Packs use format version 2. Archives written by typst-pack 0.5 or earlier (format version 1) are
 rejected rather than migrated; recreate them from their Typst Projects.
 
+### Checking packages as they arrive
+
+While editing, check a manual upload before installing it, or wrap the application's
+async source once before handing it to package preparation or a live session:
+
+```rust
+# #[cfg(feature = "pack")]
+# {
+use std::sync::Arc;
+use typst_embed::{MemoryPackages, PackageBundle, Project, ProjectPack};
+
+let bundle = PackageBundle::builder("@demo/badge:0.1.0".parse().expect("valid spec"))
+    .file("lib.typ", "#let badge = [New]")
+    .build()?;
+let pack = ProjectPack::builder(Project::from_source("Draft"))
+    .external_package_bundle(bundle.clone())
+    .build()?;
+
+pack.verify_package(&bundle)?;
+let source = pack.checked_source(Arc::new(MemoryPackages::new([bundle])?));
+# assert!(pollster::block_on(source.resolve(&pack.external_packages()[0])).is_ok());
+# }
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Both paths check the exact tree of a matching external requirement, including
+the name and version in `typst.toml` if present. Other requirements can still be
+missing. New imports without a matching requirement pass through unchecked, so
+keep your package policy in place. The wrapper always checks the requested spec,
+even for a pack with no external packages. Use `pack.verify_external_packages(&env)`
+to require **all** external packages, or `pack.render_environment_from(&env)`
+to build a complete environment with exact packages and fonts.
+
 ### Editing a pack
 
 Keep the imported `ProjectPack`. An untouched `from_bytes` → `to_bytes` round trip
