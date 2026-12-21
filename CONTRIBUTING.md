@@ -45,7 +45,8 @@ Run **`just ci` from a clean checkout** for the combined suite, plus
 `just test-platform` and `just test-cli-parity` on their supported hosts.
 Allow space for separate root and demo targets. `just package` runs
 `cargo package --workspace --locked`; the registry dry run is separate
-(`just publish-dry-run`). CI builds the demo without deploying it.
+(`just publish-dry-run`). Local checks never deploy. The [Demo workflow](demo/README.md#build-and-deploy)
+deploys `main` to production and previews eligible pull requests.
 
 An all-feature build can hide missing feature gates. For a change to the pack
 adapter, for example, check its normal and build dependencies in isolation:

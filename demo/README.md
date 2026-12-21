@@ -104,10 +104,17 @@ To run the built Worker locally, run `wrangler dev` from `demo/`. To deploy it, 
 just demo-deploy
 ```
 
-[Demo CI](../.github/workflows/demo.yaml) runs the tests and verifies both bundles on
-pull requests and pushes to `main`. You can download the web app and Worker from
-the run's `demo-bundle` artifact for seven days. Production deployment and PR
-previews are disabled.
+[Demo CI](../.github/workflows/demo.yaml) tests and builds both variants on pull
+requests and pushes to `main`. Separate jobs deploy the web app and Worker from
+the run's `demo-bundle` artifact, which is available for seven days.
+
+- Pushes to `main` deploy to [typst-demo.dioxus.cc](https://typst-demo.dioxus.cc/).
+- Same-repository PRs upload a preview and update a PR comment with the commit URL
+  and the stable `pr-<number>` alias. Fork and Dependabot PRs only run checks.
+
+The deploy jobs exchange GitHub OIDC tokens for short-lived Cloudflare credentials.
+The Cloudflare STS broker must authorize `sagikazarmark/typkit:ci.deploy` for
+the `diotypst-demo` Worker.
 
 ## Verify
 
