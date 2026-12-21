@@ -43,8 +43,11 @@ assert!(pdf.bytes().starts_with(b"%PDF-"));
 - `dioxus` (default): the Dioxus-facing render API: Render Sessions, the `Typst`
   component, and `TypstProvider`. Turn it off with `default-features = false` for
   server-only or non-Dioxus builds.
-- `live`: enables `dioxus` and `typst-session/driver` for [live pages](#live-pages).
-  No downloader, bundled fonts, pack, PDF or raster exporter required.
+- `live`: enables `dioxus` and `typst-session/driver` for [live pages](#live-pages)
+  and [textarea offsets](#textarea-offsets-and-carets). No downloader, bundled
+  fonts, pack, PDF or raster exporter required.
+- `geometry`: enables `live` and `typst-session/geometry` for lazy glyph, caret
+  and selection queries through `diotypst::typst_session`.
 - `serde`: serializable projects, environments, and Package Policies.
 - `server`: the Axum-compatible Server Render Route and package proxy router.
 - `archive` (wasm-safe): parse verbatim Typst Universe `.tar.gz` archives into Package
@@ -551,6 +554,47 @@ layout.jump_from_click(click.point)).await` and discard `None`. Similarly gate
 exports on `view.state.current_generation()` and use the exact queried layout.
 See the [two-view demo](https://github.com/sagikazarmark/typkit/blob/main/demo/src/examples/live.rs) for edits, navigation,
 overlays, and single or multipage SVG downloads.
+
+### Textarea offsets and carets
+
+With `live`, convert a textarea's UTF-16 selection offsets to UTF-8 bytes at
+the UI boundary. Pass the original source, including its line endings. Both
+CRLF and lone CR occupy one UTF-16 unit in the textarea.
+
+```rust
+# #[cfg(feature = "live")]
+# {
+use diotypst::textarea::{byte_index, utf16_index};
+
+let source = "😀\r\nDraft";
+assert_eq!(byte_index(source, 3), 6);
+assert_eq!(utf16_index(source, 6), 3);
+# }
+```
+
+Enable `geometry` to locate the caret on the existing driver. Use the
+displayed generation whose source matches the textarea.
+
+```rust
+# #[cfg(feature = "geometry")]
+# {
+use diotypst::typst_session::{Caret, Driver, Generation};
+
+async fn marker(driver: &Driver, displayed: Generation, path: String, byte: usize)
+    -> Option<Caret>
+{
+    driver.query(displayed, move |layout| layout.caret_for_cursor(&path, byte))
+        .await.flatten()
+}
+# }
+```
+
+After awaiting, recheck the project, displayed generation and cursor. Use
+`caret.page` as the zero-based page index and pass `caret.x`, `caret.top`,
+`None` and `Some(caret.bottom - caret.top)` to `page.overlay_style`.
+An approximate caret (`exact == false`) uses the preceding glyph. For
+selection rectangles, query `layout.glyphs().selection(file, start..end)`
+with the file ID from `layout.source(&path)?.id()` and a source byte range.
 
 ### Browser resources
 

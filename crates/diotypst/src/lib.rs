@@ -14,6 +14,8 @@ mod provider;
 mod render_state;
 mod server;
 mod session;
+#[cfg(feature = "live")]
+pub mod textarea;
 
 #[cfg(feature = "dioxus")]
 pub use component::{Typst, TypstWorld};

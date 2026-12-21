@@ -45,6 +45,7 @@ check() {
       for (i = 1; i <= n; i++) print package[1] "/" features[i]
     }')
   require "$package"
+  exclude typst-editor typst-editor-dioxus typst-editor-engine typst-editor-model
   if [[ $features == egress ]]; then
     require ureq env_proxy webpki-roots
   else
@@ -115,9 +116,25 @@ for feature in "" driver geometry driver,geometry; do
   fi
 done
 
-check diotypst live,archive
-require dioxus typst-session/driver typst-package-source/archive
-exclude typst-pack typst-pdf typst-render typst-kit/datetime
-check diotypst live,pack
-require dioxus typst-session/driver typst-pack typst-kit/datetime
-exclude typst-package-source/archive
+check diotypst
+exclude dioxus typst-session typst-pack typst-pdf typst-render typst-kit/datetime
+
+for feature in live live,archive live,pack geometry live,geometry; do
+  check diotypst "$feature"
+  require diotypst/live dioxus/mounted typst-session/driver
+  if [[ ,$feature, == *,geometry,* ]]; then
+    require diotypst/geometry typst-session/geometry
+  else
+    exclude diotypst/geometry typst-session/geometry
+  fi
+  if [[ $feature == live,archive ]]; then
+    require typst-package-source/archive typst-package-source/browser
+  else
+    exclude typst-package-source/archive typst-package-source/browser
+  fi
+  if [[ $feature == live,pack ]]; then
+    require typst-embed/pack typst-pack typst-kit/datetime
+  else
+    exclude typst-pack typst-pdf typst-render typst-kit/datetime
+  fi
+done

@@ -92,6 +92,30 @@ async fn drive(dom: &mut VirtualDom, done: impl Fn() -> bool) {
     .unwrap();
 }
 
+#[cfg(feature = "geometry")]
+#[tokio::test]
+async fn textarea_caret_uses_the_displayed_page_generation() {
+    let mut initial = session("// 😀\r\nFirst\r\n#pagebreak()\r\nSecond");
+    initial.compile();
+    let driver = Driver::new(initial);
+    let (_dom, _, preview) = mount(&driver);
+    let page = preview.peek().pages[1].clone();
+    let displayed = page.generation.unwrap();
+    let selection = "// 😀\nFirst\n#pagebreak()\n".encode_utf16().count();
+    let query = move |layout: diotypst::typst_session::Layout<'_>| {
+        let source = layout.source("main.typ")?;
+        let byte = diotypst::textarea::byte_index(source.text(), selection);
+        layout.caret_for_cursor("main.typ", byte)
+    };
+    let caret = driver.query(displayed, query).await.flatten().unwrap();
+    assert!(caret.exact);
+    assert_eq!(caret.page, page.index);
+    driver
+        .update(|s| s.set_file("main.typ", "#let broken =").unwrap())
+        .unwrap();
+    assert!(driver.query(displayed, query).await.is_none());
+}
+
 #[tokio::test]
 async fn attached_views_survive_edits_remount_and_driver_replacement() {
     let mut initial = session(REPEATED);
