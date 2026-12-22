@@ -95,16 +95,37 @@ async fn drive(dom: &mut VirtualDom, done: impl Fn() -> bool) {
 #[cfg(feature = "geometry")]
 #[tokio::test]
 async fn textarea_caret_uses_the_displayed_page_generation() {
-    let mut initial = session("// 😀\r\nFirst\r\n#pagebreak()\r\nSecond");
+    let text = "\u{feff}// 😀\r\nFirst\r\n#pagebreak()\r\nSecond";
+    let mut initial = session(text);
     initial.compile();
     let driver = Driver::new(initial);
     let (_dom, _, preview) = mount(&driver);
     let page = preview.peek().pages[1].clone();
     let displayed = page.generation.unwrap();
-    let selection = "// 😀\nFirst\n#pagebreak()\n".encode_utf16().count();
+    let selection = "\u{feff}// 😀\nFirst\n#pagebreak()\n"
+        .encode_utf16()
+        .count();
+    let byte = diotypst::textarea::byte_index(text, selection);
+    assert_eq!(&text[byte..], "Second");
     let query = move |layout: diotypst::typst_session::Layout<'_>| {
-        let source = layout.source("main.typ")?;
-        let byte = diotypst::textarea::byte_index(source.text(), selection);
+        use diotypst::typst_session::{Jump, PagePoint};
+
+        assert_eq!(
+            layout.world().project().file_bytes("main.typ")?,
+            text.as_bytes()
+        );
+        let point = *layout.positions_for_cursor("main.typ", byte).first()?;
+        let Jump::Source { source, offset } = layout.jump_from_click(PagePoint {
+            x: point.x + 0.1,
+            y: point.y - 2.0,
+            ..point
+        })?
+        else {
+            return None;
+        };
+        assert_eq!(&source.text()[offset..], "Second");
+        let hit = layout.project_offset(source.id(), offset)?;
+        assert_eq!(diotypst::textarea::utf16_index(text, hit), selection);
         layout.caret_for_cursor("main.typ", byte)
     };
     let caret = driver.query(displayed, query).await.flatten().unwrap();

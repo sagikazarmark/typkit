@@ -20,9 +20,10 @@ on native targets and WebAssembly.
 | [`typst-pack`](crates/typst-pack/README.md) | Build and verify packs in memory, on disk or in object storage | [![crates.io](https://img.shields.io/crates/v/typst-pack?style=flat-square)](https://crates.io/crates/typst-pack) | [![docs.rs](https://img.shields.io/docsrs/typst-pack?style=flat-square)](https://docs.rs/typst-pack) |
 | [`typst-pack-cli`](crates/typst-pack-cli/README.md) | Create, inspect, compile or extract a `.typk` from the terminal | [![crates.io](https://img.shields.io/crates/v/typst-pack-cli?style=flat-square)](https://crates.io/crates/typst-pack-cli) | [CLI guide](docs/guides/cli.md) |
 
-Add the crate you need directly. Typkit is the workspace name. The six crates
-share a release version, starting at **0.10.0** (Rust 1.92+, Typst 0.15.1).
-Coming from 0.3 or 0.9? See the [upgrade notes](docs/guides/upgrade-0.10.md).
+Add the crate you need directly. Typkit is the workspace name. Use **0.11**
+for all direct Typkit dependencies (Rust 1.92+, Typst 0.15.1). Cargo treats
+`0.10` and `0.11` as incompatible, so update the requirements together.
+Coming from 0.3 or 0.9? See the [0.10 migration notes](docs/guides/upgrade-0.10.md).
 
 ## Quick Start
 
@@ -30,7 +31,7 @@ Coming from 0.3 or 0.9? See the [upgrade notes](docs/guides/upgrade-0.10.md).
 
 ```toml
 [dependencies]
-typst-embed = { version = "0.10", features = ["pdf", "bundled-fonts"] }
+typst-embed = { version = "0.11", features = ["pdf", "bundled-fonts"] }
 ```
 
 ```rust

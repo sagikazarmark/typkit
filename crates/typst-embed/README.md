@@ -11,7 +11,7 @@ This crate owns the target-agnostic path from an explicit Typst Project and Rend
 
 ```toml
 [dependencies]
-typst-embed = "0.10"
+typst-embed = "0.11"
 ```
 
 ## Quick Start
@@ -228,6 +228,13 @@ The async `PackageSource` trait is the World Preparation seam. Enable `browser` 
 `lazy-packages` mid-render resolution.
 
 ## Project Packs
+
+For the pack examples, use this dependency instead:
+
+```toml
+[dependencies]
+typst-embed = { version = "0.11", features = ["pack"] }
+```
 
 The `pack` feature (wasm-safe) reads and writes Project Packs: single-file `.typk` archives of a
 whole Typst Project defined by the

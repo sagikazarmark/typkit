@@ -19,7 +19,7 @@ backend, including on wasm.
 
 ```toml
 [dependencies]
-typst-package-source = "0.10"
+typst-package-source = "0.11"
 ```
 
 ## Quick Start

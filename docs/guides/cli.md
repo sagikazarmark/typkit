@@ -12,8 +12,8 @@ environment variables. The deliberate differences are listed in the
 
 Download a prebuilt binary from the
 [latest Typkit release](https://github.com/sagikazarmark/typkit/releases/latest).
-For the 0.10.0 shell installer, download
-[`typst-pack-cli-installer.sh`](https://github.com/sagikazarmark/typkit/releases/download/v0.10.0/typst-pack-cli-installer.sh)
+For the shell installer, download
+[`typst-pack-cli-installer.sh`](https://github.com/sagikazarmark/typkit/releases/latest/download/typst-pack-cli-installer.sh)
 and run `sh typst-pack-cli-installer.sh`. Alternatively, build from crates.io:
 
 ```console

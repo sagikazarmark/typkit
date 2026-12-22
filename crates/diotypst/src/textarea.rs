@@ -1,7 +1,10 @@
 //! Convert between raw UTF-8 source bytes and textarea UTF-16 selection offsets.
 //!
-//! Pass the original source in both directions. A textarea displays CRLF and
-//! lone CR as one LF. Offsets past the end clamp to the end of the result.
+//! Pass the original project text in both directions, including any leading
+//! BOM. A textarea displays CRLF and lone CR as one LF. Offsets past the end
+//! clamp to the end of the result. Glyph and cursor queries use these project
+//! bytes directly. Convert a parsed source jump with
+//! [`typst_session::Layout::project_offset`] before calling [`utf16_index`].
 //! These conversions need no DOM and work on native targets too.
 
 // Adapted from Mark Sagi-Kazar's typst-editor, crates/dioxus/src/text.rs

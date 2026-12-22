@@ -11,7 +11,7 @@ Rendering is explicit end to end: a reusable Render Environment supplies Package
 
 ```toml
 [dependencies]
-diotypst = { version = "0.10", features = ["bundled-fonts", "pdf"] }
+diotypst = { version = "0.11", features = ["bundled-fonts", "pdf"] }
 ```
 
 ## Quick Start
@@ -549,8 +549,9 @@ pass `None` for a CSS-sized dimension. Use `pointer-events:none` on passive
 markers. To preserve editor focus, pass
 `onmousedown: move |event: MouseEvent| event.prevent_default()`.
 `onclick` delivers `PageClick { generation, point, modifiers }` only
-for current pages. Use `driver.query(click.generation, move |layout|
-layout.jump_from_click(click.point)).await` and discard `None`. Similarly gate
+for current pages. Call `layout.jump_from_click(click.point)` inside
+`driver.query(click.generation, …)` and discard rejected queries. Convert
+[source jumps](#textarea-offsets-and-carets) before returning a selection. Similarly gate
 exports on `view.state.current_generation()` and use the exact queried layout.
 See the [two-view demo](https://github.com/sagikazarmark/typkit/blob/main/demo/src/examples/live.rs) for edits, navigation,
 overlays, and single or multipage SVG downloads.
@@ -558,33 +559,47 @@ overlays, and single or multipage SVG downloads.
 ### Textarea offsets and carets
 
 With `live`, convert a textarea's UTF-16 selection offsets to UTF-8 bytes at
-the UI boundary. Pass the original source, including its line endings. Both
-CRLF and lone CR occupy one UTF-16 unit in the textarea.
+the UI boundary. Pass the **original project text** in both directions. CRLF
+and lone CR each display as one LF. A leading byte order mark (BOM) counts
+as one UTF-16 unit and three UTF-8 bytes.
 
 ```rust
 # #[cfg(feature = "live")]
 # {
 use diotypst::textarea::{byte_index, utf16_index};
 
-let source = "😀\r\nDraft";
-assert_eq!(byte_index(source, 3), 6);
-assert_eq!(utf16_index(source, 6), 3);
+let text = "\u{feff}😀\r\nDraft";
+assert_eq!(byte_index(text, 4), 9); // before D
+assert_eq!(utf16_index(text, 9), 4);
 # }
 ```
 
-Enable `geometry` to locate the caret on the existing driver. Use the
-displayed generation whose source matches the textarea.
+For caret geometry on the existing driver, enable `geometry` (includes `live`):
+
+```toml
+[dependencies]
+diotypst = { version = "0.11", features = ["geometry"] }
+```
+
+Capture the original text and selection together. Check the displayed
+generation's **file bytes**, since `layout.source(&path)?.text()` omits one
+leading BOM.
 
 ```rust
 # #[cfg(feature = "geometry")]
 # {
 use diotypst::typst_session::{Caret, Driver, Generation};
 
-async fn marker(driver: &Driver, displayed: Generation, path: String, byte: usize)
-    -> Option<Caret>
-{
-    driver.query(displayed, move |layout| layout.caret_for_cursor(&path, byte))
-        .await.flatten()
+async fn marker(
+    driver: &Driver, displayed: Generation, path: String, text: String, utf16: usize,
+) -> Option<Caret> {
+    let byte = diotypst::textarea::byte_index(&text, utf16);
+    driver.query(displayed, move |layout| {
+        if layout.world().project().file_bytes(&path)? != text.as_bytes() {
+            return None;
+        }
+        layout.caret_for_cursor(&path, byte)
+    }).await.flatten()
 }
 # }
 ```
@@ -594,7 +609,33 @@ After awaiting, recheck the project, displayed generation and cursor. Use
 `None` and `Some(caret.bottom - caret.top)` to `page.overlay_style`.
 An approximate caret (`exact == false`) uses the preceding glyph. For
 selection rectangles, query `layout.glyphs().selection(file, start..end)`
-with the file ID from `layout.source(&path)?.id()` and a source byte range.
+with the file ID from `layout.source(&path)?.id()` and a project byte range.
+All glyph offsets already count the BOM. If you want a baseline when there is
+no glyph caret, try `layout.positions_for_cursor(&path, byte)` with the same
+byte inside the same query. There is no cursor position before a leading BOM.
+
+In the other direction, `Jump::Source` offsets index the **parsed** source.
+Use them directly for syntax lookup. To reveal a project hit in a textarea,
+convert once inside the checked query, using the hit file's own text (which
+may be an include). Package sources have no project offset.
+
+```rust
+# #[cfg(feature = "live")]
+# {
+use diotypst::typst_session::{Jump, Layout, PagePoint};
+
+fn textarea_hit(layout: Layout<'_>, point: PagePoint) -> Option<(String, usize)> {
+    let Jump::Source { source, offset } = layout.jump_from_click(point)? else {
+        return None;
+    };
+    let file = source.id();
+    let byte = layout.project_offset(file, offset)?;
+    let path = file.vpath().get_without_slash();
+    let text = std::str::from_utf8(layout.world().project().file_bytes(path)?).ok()?;
+    Some((path.to_owned(), diotypst::textarea::utf16_index(text, byte)))
+}
+# }
+```
 
 ### Browser resources
 

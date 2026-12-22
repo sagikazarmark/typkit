@@ -17,7 +17,7 @@ your own font bytes.
 
 ```toml
 [dependencies]
-typst-session = "0.10"
+typst-session = "0.11"
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
 ```
 
@@ -120,7 +120,14 @@ a BOM. Keep the original bytes on open and save.
 
 ## Carets and selections (`geometry` feature)
 
-Enable `features = ["geometry"]` on `typst-session` independently of `driver`.
+For synchronous queries, replace the `typst-session` dependency above with:
+
+```toml
+[dependencies]
+typst-session = { version = "0.11", features = ["geometry"] }
+```
+
+Add `"driver"` alongside `"geometry"` for scheduled queries.
 The first geometry query builds a `GlyphIndex` for the displayed generation.
 Rendering pages and following links do not build it. Clones of the returned
 `Arc` share snapshot data; always check the displayed generation again for a
