@@ -2,6 +2,83 @@ use super::{Jump, MAIN, PagePoint, SvgOptions, current, session};
 use typst_embed::Project;
 
 #[test]
+fn adding_and_removing_a_bom_rebases_reused_glyphs_per_file() {
+    let part = "part.typ";
+    let mut s = session("Start\n\n#include \"part.typ\"");
+    s.set_file(part, "Abcd").unwrap();
+    let first = s.compile();
+    let before = current(&s);
+    let main = before.source(MAIN).unwrap().id();
+    let file = before.source(part).unwrap().id();
+    let old = before.glyphs();
+    let start = old.caret(file, 0).unwrap();
+    let frame = before.pages()[0].frame_hash;
+
+    s.edit(part, 0..0, "\u{feff}").unwrap();
+    assert_eq!(s.compile().pages_rendered, 0);
+    assert!(s.layout(first.generation).is_none());
+    let layout = current(&s);
+    assert_eq!(layout.pages()[0].frame_hash, frame);
+    let g = layout.glyphs();
+    let stops: Vec<_> = g.stops().iter().filter(|s| s.file == file).collect();
+    assert_eq!(stops.len(), 4);
+    for (stop, ch) in stops.iter().zip(["A", "b", "c", "d"]) {
+        assert_eq!(s.text(part).unwrap().get(stop.src.clone()), Some(ch));
+    }
+    assert_eq!(layout.caret_for_cursor(part, 3), Some(start.clone()));
+    assert_eq!(g.caret(file, 3), Some(start.clone()));
+    assert!(layout.caret_for_cursor(part, 7).unwrap().exact);
+    assert_eq!(g.caret(file, 0), None);
+    assert_eq!(g.line_bounds(file, 7), Some((3, 7)));
+    assert_eq!(g.step(file, 0, true), Some(3));
+    assert_eq!(g.step(file, 3, true), Some(4));
+    assert_eq!(g.step(file, 4, false), Some(3));
+    assert_eq!(g.vertical(main, 0, start.x, true), Some((file, 3)));
+    assert_eq!(g.vertical(file, 3, start.x, false), Some((main, 0)));
+    assert_eq!(g.selection(file, 0..7), old.selection(file, 0..4));
+    assert_eq!(g.selection(file, 3..4), old.selection(file, 0..1));
+    for bad in [1, 2, 8, usize::MAX] {
+        assert_eq!(layout.caret_for_cursor(part, bad), None);
+        assert_eq!(g.caret(file, bad), None);
+        assert_eq!(g.step(file, bad, true), None);
+        assert_eq!(g.vertical(file, bad, start.x, false), None);
+        assert_eq!(g.line_bounds(file, bad), None);
+        assert!(g.selection(file, bad..7).is_empty());
+        assert!(g.selection(file, 0..bad).is_empty());
+    }
+    let x = start.x + 0.1;
+    let y = (start.top + start.bottom) / 2.0;
+    assert_eq!(g.offset_at(0, x, y), Some((file, 3)));
+    let Some(Jump::Source { source, offset }) = layout.jump_from_click(PagePoint { page: 0, x, y })
+    else {
+        panic!("expected an include hit")
+    };
+    assert_eq!(layout.project_offset(source.id(), offset), Some(3));
+
+    s.edit(part, 0..3, "").unwrap();
+    assert_eq!(s.compile().pages_rendered, 0);
+    assert_eq!(current(&s).glyphs().stops(), old.stops());
+    assert_eq!(g.step(file, 3, true), Some(4)); // retained snapshot
+}
+
+#[test]
+fn main_file_stops_are_editable_after_a_bom() {
+    let mut s = session("\u{feff}é🙂");
+    assert_eq!(s.compile().errors, 0);
+    let layout = current(&s);
+    let g = layout.glyphs();
+    let first = &g.stops()[0];
+    assert_eq!(first.src, 3..5);
+    assert_eq!(g.step(first.file, 5, true), Some(9));
+    for bad in [1, 2, 4, 6, 7, 8] {
+        assert_eq!(g.caret(first.file, bad), None);
+        assert_eq!(layout.caret_for_cursor(MAIN, bad), None);
+    }
+    s.edit(MAIN, first.src.clone(), "X").unwrap();
+    assert_eq!(s.text(MAIN), Some("\u{feff}X🙂"));
+}
+
+#[test]
 fn unchanged_frames_use_shifted_include_offsets_and_distinct_occurrences() {
     let path = "part.typ";
     let text = "// note\n\nFirst.\n\n#pagebreak()\nSame\n#pagebreak()\nSame";
@@ -77,6 +154,38 @@ fn lines_cross_includes_and_repeated_images_keep_every_selection() {
         rects.iter().map(|r| r.page).collect::<Vec<_>>(),
         [0, 1, 2, 3]
     );
+}
+
+#[test]
+fn length_changing_case_maps_keep_stops_inside_text_but_can_leave_gaps() {
+    for transform in ["#lower[İabc]", "#upper[ıabc]"] {
+        let text = format!("Before {transform} After");
+        let mut s = session(&text);
+        assert_eq!(s.compile().errors, 0);
+        let layout = current(&s);
+        let g = layout.glyphs();
+        let file = layout.source(MAIN).unwrap().id();
+        let start = text.find('[').unwrap() + 1;
+        let end = text.find(']').unwrap();
+        for stop in g.stops() {
+            let slice = text.get(stop.src.clone()).unwrap();
+            assert!(!slice.contains(['[', ']']));
+        }
+        assert!(!g.selection(file, start..end).is_empty());
+        if transform.starts_with("#upper") {
+            // The one-byte I cannot cover the two-byte dotless ı.
+            let fallback = g.caret(file, start).unwrap();
+            assert!(!fallback.exact);
+            assert_eq!(fallback.x, g.caret(file, "Before".len()).unwrap().x);
+        }
+        // A transformed cluster may span multiple source characters or be
+        // skipped. The closing markup must still fall back, never anchor.
+        let gap = end + 1;
+        assert!(!g.caret(file, gap).unwrap().exact);
+        assert_eq!(g.line_bounds(file, gap), None);
+        assert_eq!(g.step(file, gap, true), text.find("After"));
+        assert!(!layout.positions_for_cursor(MAIN, start).is_empty());
+    }
 }
 
 #[test]

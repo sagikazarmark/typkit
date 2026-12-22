@@ -8,7 +8,6 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::ops::Range;
 use std::sync::Arc;
-use typst::World;
 use typst::layout::{Abs, Frame, FrameItem, Point, Transform};
 use typst::syntax::{Span, SyntaxKind, SyntaxNode, VirtualRoot};
 
@@ -30,8 +29,7 @@ impl Cache {
             return index.clone();
         }
         let mut previous = std::mem::take(&mut self.frames);
-        let mut index = GlyphIndex::default();
-        let mut nodes = HashMap::new();
+        let mut capacity = 0;
         for (page, image) in layout.document().pages().iter().zip(layout.pages()) {
             let glyphs = self.frames.entry(image.frame_hash).or_insert_with(|| {
                 previous.remove(&image.frame_hash).unwrap_or_else(|| {
@@ -44,7 +42,22 @@ impl Cache {
                     glyphs
                 })
             });
-            index.resolve(layout.world(), image.index, glyphs, &mut nodes);
+            // Count every occurrence, even when two pages share a frame.
+            capacity += glyphs.len();
+        }
+        drop(previous);
+        let mut index = GlyphIndex {
+            stops: Vec::with_capacity(capacity),
+            ..Default::default()
+        };
+        let mut nodes = HashMap::new();
+        for image in layout.pages() {
+            index.resolve(
+                layout,
+                image.index,
+                &self.frames[&image.frame_hash],
+                &mut nodes,
+            );
         }
         index.finish();
         let index = Arc::new(index);
@@ -109,85 +122,89 @@ fn walk(frame: &Frame, ts: Transform, glyphs: &mut Vec<Glyph>) {
 impl GlyphIndex {
     fn resolve(
         &mut self,
-        world: &dyn World,
+        layout: &Layout<'_>,
         page: usize,
         glyphs: &[Glyph],
         nodes: &mut HashMap<Span, Range<usize>>,
     ) {
-        self.stops.reserve(glyphs.len());
-        for g in glyphs {
-            let file = g.span.id().unwrap();
+        // Most glyphs in a word share a span. Resolve the leaf once per run.
+        for run in glyphs.chunk_by(|a, b| a.span == b.span) {
+            let span = run[0].span;
+            let file = span.id().unwrap();
             let entry = match self.files.entry(file) {
                 Entry::Occupied(entry) => entry.into_mut(),
                 Entry::Vacant(entry) => {
-                    let Ok(source) = world.source(file) else {
+                    let Some(parsed) = layout.project_source(file) else {
                         continue;
                     };
-                    collect_text_nodes(source.root(), 0, nodes);
+                    collect_text_nodes(parsed.source.root(), 0, nodes);
                     entry.insert(FileStops {
-                        source,
+                        parsed,
                         by_src: Vec::new(),
                     })
                 }
             };
-            let Some(node) = nodes.get(&g.span) else {
+            let Some(node) = nodes.get(&span) else {
                 continue;
             };
-            // Shaped text may have a different byte length from its source.
-            // Never manufacture a stop outside the leaf or inside a code point.
-            let offset = usize::from(g.span_offset);
-            if offset + g.len > node.len() {
-                continue;
+            let leaf = &entry.parsed.source.text()[node.clone()];
+            let base = entry.parsed.prefix + node.start;
+            for g in run {
+                // Shaped lengths can differ. Check both UTF-8 boundaries and
+                // containment in the parsed leaf before shifting to file bytes.
+                let offset = usize::from(g.span_offset);
+                if leaf.get(offset..offset + g.len).is_none() {
+                    continue;
+                }
+                let start = base + offset;
+                self.stops.push(Stop {
+                    page,
+                    x0: g.x0,
+                    x1: g.x1,
+                    baseline: g.baseline,
+                    ascent: g.ascent,
+                    descent: g.descent,
+                    file,
+                    src: start..start + g.len,
+                });
             }
-            let start = node.start + offset;
-            let src = start..start + g.len;
-            if entry.source.text().get(src.clone()).is_none() {
-                continue;
-            }
-            entry.by_src.push(self.stops.len());
-            self.stops.push(Stop {
-                page,
-                x0: g.x0,
-                x1: g.x1,
-                baseline: g.baseline,
-                ascent: g.ascent,
-                descent: g.descent,
-                file,
-                src,
-            });
         }
     }
 
     fn finish(&mut self) {
+        // Extend by whole runs across pages: a single-file document needs
+        // just one allocation for its source order.
+        let mut start = 0;
+        for run in self.stops.chunk_by(|a, b| a.file == b.file) {
+            let file = self.files.get_mut(&run[0].file).unwrap();
+            file.by_src.extend(start..start + run.len());
+            start += run.len();
+        }
         for file in self.files.values_mut() {
             file.by_src.sort_by_key(|&i| self.stops[i].src.start);
         }
         // A new page, baseline change or pen moving back left starts a line.
         self.line_of.reserve(self.stops.len());
-        for (i, stop) in self.stops.iter().enumerate() {
-            let continues = i > 0 && {
-                let last = &self.stops[i - 1];
-                last.page == stop.page
-                    && (last.baseline - stop.baseline).abs() < 0.5
-                    && stop.x0 >= last.x0 - 0.5
+        for run in self.stops.chunk_by(|last, stop| {
+            last.page == stop.page
+                && (last.baseline - stop.baseline).abs() < 0.5
+                && stop.x0 >= last.x0 - 0.5
+        }) {
+            let start = self.line_of.len();
+            self.line_of.resize(start + run.len(), self.lines.len());
+            let mut line = Line {
+                page: run[0].page,
+                top: f64::INFINITY,
+                bottom: f64::NEG_INFINITY,
+                stops: (start..start + run.len()).collect(),
             };
-            if !continues {
-                self.lines.push(Line {
-                    page: stop.page,
-                    top: f64::INFINITY,
-                    bottom: f64::NEG_INFINITY,
-                    stops: Vec::new(),
-                });
+            for stop in run {
+                line.top = line.top.min(stop.baseline - stop.ascent);
+                line.bottom = line.bottom.max(stop.baseline + stop.descent);
             }
-            let line = self.lines.last_mut().unwrap();
-            line.top = line.top.min(stop.baseline - stop.ascent);
-            line.bottom = line.bottom.max(stop.baseline + stop.descent);
-            line.stops.push(i);
-            self.line_of.push(self.lines.len() - 1);
-        }
-        for line in &mut self.lines {
             line.stops
                 .sort_by(|&a, &b| self.stops[a].x0.total_cmp(&self.stops[b].x0));
+            self.lines.push(line);
         }
     }
 }

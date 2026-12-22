@@ -85,6 +85,39 @@ incremental source; reparsing the same text can assign different spans.
   `export_pdf(layout.world(), layout.document(), &options)` through the same
   checked borrow. HTML needs its own compilation.
 
+## Project bytes and parsed sources
+
+Use UTF-8 byte boundaries in the **original project file** for `Session::edit`,
+`Layout::positions_for_cursor`, `Layout::caret_for_cursor` and all `GlyphIndex`
+queries and results, including `Stop::src`. Count both bytes of CRLF and all
+three bytes of a leading UTF-8 BOM. Each included file has its own offsets.
+For `"\u{feff}Abcd"`, `A` occupies `3..4` and the end is 7. Byte 0 is a valid
+selection boundary before the BOM but has no caret or IDE position. Bytes 1
+and 2 are invalid.
+
+`Layout::source` returns Typst's parsed `Source`, which omits one leading BOM.
+`Jump::Source` offsets index **that source**, so use them directly for syntax
+lookup. To move an editor selection or edit the original file, convert a jump
+in the same checked layout. Package sources have no project offset.
+
+```rust
+use typst_session::{Jump, Layout, PagePoint};
+
+fn project_hit(layout: Layout<'_>, point: PagePoint) -> Option<(String, usize)> {
+    let Jump::Source { source, offset } = layout.jump_from_click(point)? else {
+        return None;
+    };
+    let byte = layout.project_offset(source.id(), offset)?;
+    Some((source.id().vpath().get_without_slash().to_owned(), byte))
+}
+```
+
+For a textarea, convert UTF-16 against the original text. Inside `Driver::query`,
+check `layout.world().project().file_bytes(&path)? == text.as_bytes()` before
+using that byte for the caret and, on a miss, the first `positions_for_cursor`
+baseline. Comparing the parsed text instead would reject a matching file with
+a BOM. Keep the original bytes on open and save.
+
 ## Carets and selections (`geometry` feature)
 
 Enable `features = ["geometry"]` on `typst-session` independently of `driver`.
@@ -134,6 +167,11 @@ fn highlight(session: &Session, displayed: Generation, path: &str,
   Selection merges whole glyphs starting in the range into one box per line.
   These are approximations for transformed text (unscaled font metrics),
   complex clusters, bidirectional text and multi-column layouts.
+- Shaped byte lengths can differ from the source, e.g. `#lower[İabc]` or
+  `#upper[ıabc]`. Stops stay within a text leaf on UTF-8 boundaries, but can
+  overlap, cover neighboring characters or be missing. `exact` describes a
+  glyph anchor, not a one-to-one mapping. Check the source model before
+  applying page commands such as deletion.
 
 With both features, use the same session through `Driver::query`:
 

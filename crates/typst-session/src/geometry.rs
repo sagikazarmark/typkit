@@ -4,10 +4,11 @@
 mod build;
 
 use crate::Layout;
+use crate::navigation::ProjectSource;
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::sync::Arc;
-use typst::syntax::{FileId, Source};
+use typst::syntax::FileId;
 
 pub(super) use build::Cache;
 
@@ -18,14 +19,14 @@ impl Layout<'_> {
         self.geometry.lock().unwrap().index(self)
     }
 
-    /// Locate a UTF-8 byte boundary in a project file, including an include.
+    /// Locate a UTF-8 byte boundary in a project file, counting any leading BOM.
     /// See [`GlyphIndex::caret`] for the preceding-glyph fallback.
     pub fn caret_for_cursor(&self, path: &str, offset: usize) -> Option<Caret> {
-        let source = self.source(path)?;
-        if !source.text().is_char_boundary(offset) {
+        let parsed = self.source_at(path)?;
+        if !parsed.is_boundary(offset) {
             return None;
         }
-        self.glyphs().caret(source.id(), offset)
+        self.glyphs().caret(parsed.source.id(), offset)
     }
 }
 
@@ -41,7 +42,8 @@ pub struct Stop {
     pub ascent: f64,
     pub descent: f64,
     pub file: FileId,
-    /// Half-open UTF-8 byte range in `file`.
+    /// Half-open UTF-8 byte range in the original project file, including
+    /// any leading BOM in the byte count.
     pub src: Range<usize>,
 }
 
@@ -78,8 +80,9 @@ pub struct Rect {
 }
 
 /// Project text in one compiled layout, obtained through [`Layout::glyphs`].
-/// Source offsets must be UTF-8 byte boundaries in that generation. Invalid
-/// queries return `None` or no rectangles.
+/// Offsets are UTF-8 byte boundaries in that generation's project files
+/// ([`crate::Session::text`]), counting any leading BOM. Invalid queries
+/// return `None` or no rectangles.
 #[derive(Clone, Debug, Default)]
 pub struct GlyphIndex {
     stops: Vec<Stop>,
@@ -90,7 +93,7 @@ pub struct GlyphIndex {
 
 #[derive(Clone, Debug)]
 struct FileStops {
-    source: Source,
+    parsed: ProjectSource,
     /// Stop indices in source order, preserving occurrences at the same byte.
     by_src: Vec<usize>,
 }
@@ -108,10 +111,7 @@ impl GlyphIndex {
 
     fn indices(&self, file: FileId, offset: usize) -> Option<&[usize]> {
         let file = self.files.get(&file)?;
-        file.source
-            .text()
-            .is_char_boundary(offset)
-            .then_some(&file.by_src)
+        file.parsed.is_boundary(offset).then_some(&file.by_src)
     }
 
     /// Prefer a glyph starting here over the end of the preceding line.
@@ -225,7 +225,10 @@ impl GlyphIndex {
         let Some(file) = self.files.get(&file) else {
             return Vec::new();
         };
-        if range.is_empty() || file.source.text().get(range.clone()).is_none() {
+        if range.is_empty()
+            || !file.parsed.is_boundary(range.start)
+            || !file.parsed.is_boundary(range.end)
+        {
             return Vec::new();
         }
         let mut rects = BTreeMap::<usize, Rect>::new();

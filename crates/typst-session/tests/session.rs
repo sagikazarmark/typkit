@@ -223,6 +223,32 @@ fn incremental_spans_in_main_and_includes_resolve_after_an_edit() {
 }
 
 #[test]
+fn cursor_and_edit_use_file_bytes_but_source_jumps_stay_parsed() {
+    let mut s = session("\u{feff}éA");
+    s.set_file("binary", [0xff]).unwrap();
+    assert_eq!(s.compile().errors, 0);
+    let layout = current(&s);
+    let file = layout.source(MAIN).unwrap().id();
+    assert!(layout.source("binary").is_none());
+    for bad in [0, 1, 2, 4, 7, usize::MAX] {
+        assert!(layout.positions_for_cursor(MAIN, bad).is_empty());
+    }
+    for bad in [1, 4, usize::MAX] {
+        assert_eq!(layout.project_offset(file, bad), None);
+    }
+    assert_eq!(layout.project_offset(file, 2), Some(5));
+    assert_eq!(layout.project_offset(file, 3), Some(6));
+    let Jump::Source { source, offset } = click_at(layout, MAIN, 6) else {
+        panic!("no jump at end of BOM-prefixed text")
+    };
+    assert_eq!((source.text(), offset), ("éA", 0));
+    let start = layout.project_offset(source.id(), offset).unwrap();
+    assert_eq!(start, 3);
+    s.edit(MAIN, start..start + "é".len(), "X").unwrap();
+    assert_eq!(s.text(MAIN), Some("\u{feff}XA"));
+}
+
+#[test]
 fn unicode_edits_and_rejected_mutations_keep_byte_offsets_consistent() {
     let mut s = session("héllo");
     s.set_file("data", [0xff]).unwrap();
@@ -387,6 +413,7 @@ fn same_size_package_changes_invalidate_layout_and_report_exact_misses() {
         };
         assert!(source.text().contains(word));
         assert_eq!(source.id().vpath().get_without_slash(), "lib.typ");
+        assert_eq!(current(&s).project_offset(source.id(), 0), None);
         #[cfg(feature = "geometry")]
         assert!(current(&s).glyphs().stops().is_empty());
     }
