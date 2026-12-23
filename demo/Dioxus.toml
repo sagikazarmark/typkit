@@ -6,3 +6,7 @@ title = "diotypst demo"
 
 [web.watcher]
 watch_path = ["src"]
+
+# Let Binaryen shrink the Typst client below Cloudflare's 25 MiB asset limit.
+[web.wasm_opt]
+extra_features = ["--enable-gc"]

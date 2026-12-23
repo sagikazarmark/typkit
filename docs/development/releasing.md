@@ -7,7 +7,7 @@ dispatch. [Historical tags](#one-time-history-import) can run older workflows.
 
 ## Repository setup
 
-- Use `main` as the default branch. Confirm CI and Demo pass on the reviewed
+- Use `main` as the default branch. Confirm CI and Deploy pass on the reviewed
   revision, including native platform jobs and the official CLI comparison.
   Configure branch and tag rules for the release bot: a real bump needs a
   fast-forward, tagging needs contents write, and dispatching dist needs
@@ -122,7 +122,7 @@ explicit version.
    registry checksums and no local patches, upgrading the editor before
    Typstform. Keep known-good downstream locks until these checks pass.
 
-The [Demo workflow](../../demo/README.md#build-and-deploy) deploys independently
+The [Deploy workflow](../../demo/README.md#build-and-deploy) runs independently
 of crate releases, on pushes to `main` and eligible pull requests.
 At migration, retire obsolete publisher permissions, link the new
 repository from the originals and transfer relevant open issues. Archiving

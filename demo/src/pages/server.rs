@@ -1,9 +1,7 @@
 use dioxus::prelude::*;
 use dioxus_code::{Code, code};
 
-use crate::components::{
-    DocsCallout, ExampleSection, ExternalAction, InlineCode, PageHeader, snippet_theme,
-};
+use crate::components::{DocsCallout, ExampleSection, ExternalAction, PageHeader, snippet_theme};
 use crate::examples::server_download::ServerDownloadExample;
 
 #[component]

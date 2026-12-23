@@ -6,8 +6,8 @@ rust-version = "1.92"
 license = "MIT OR Apache-2.0"
 publish = false
 
-[lib]
-crate-type = ["cdylib", "rlib"]
+[workspace]
+members = ["worker"]
 
 [features]
 default = []
@@ -49,14 +49,9 @@ server = [
     "dioxus/fullstack",
     "dioxus/server",
 ]
-# Cloudflare Worker: static assets plus the package proxy route that backs
-# the SPA, sharing the demo package allowlist with the native server.
-worker = ["dep:worker"]
 
 [dependencies]
-# Subject crates. Only the page-rendering targets use diotypst; the Worker
-# shares the package allowlist through typst-package-source without pulling the
-# whole Typst stack into the Worker wasm.
+# Subject crates.
 diotypst = { path = "../crates/diotypst", default-features = false, optional = true }
 typst-package-source = { path = "../crates/typst-package-source" }
 
@@ -67,10 +62,8 @@ axum = { version = "0.8", default-features = false, features = [
     "tokio",
 ], optional = true }
 
-# Slim base: the rendering pieces the pages need, with the platform/fullstack
-# features layered on per build target below. Kept lightweight so the Worker
-# build (which renders no pages) does not drag in `launch`/`fullstack`.
-dioxus = { version = "0.7", default-features = false, features = [
+# The pages share a base with platform features selected per build target.
+dioxus = { version = "0.7", default-features = false, optional = true, features = [
     "asset",
     "document",
     "hooks",
@@ -81,8 +74,7 @@ dioxus = { version = "0.7", default-features = false, features = [
 ] }
 
 # Compile-time syntax highlighting (`code!` for the on-page Rust sources,
-# via `macro`) and the runtime Typst source editor. The Worker renders no
-# pages, so they are left out of `worker`.
+# via `macro`) and the runtime Typst source editor.
 dioxus-code = { version = "0.1.2", default-features = false, features = [
     "lang-json",
     "lang-typst",
@@ -105,9 +97,6 @@ tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"], option
 # `dioxus-web` 0.7 relies on `Location` without enabling it itself.
 web-sys = { version = "0.3", features = ["Location"], optional = true }
 
-# Cloudflare Worker backend: static assets plus the package proxy route.
-worker = { version = "0.8", optional = true }
-
 [profile.wasm-dev]
 inherits = "dev"
 debug = false
@@ -121,5 +110,3 @@ panic = "abort"
 # wasm-bindgen needs the target_features section when generating Worker catch wrappers.
 strip = false
 incremental = false
-
-[workspace]

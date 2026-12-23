@@ -663,12 +663,7 @@ package proxy.
 From the repository root, in its devenv shell:
 
 ```bash
-just demo-fonts
-just demo-css
-cd demo
-dx serve --fullstack \
-  @client --platform web --no-default-features --features web \
-  @server --platform server --no-default-features --features server
+devenv up demo:serve
 ```
 
 ## Related Crates

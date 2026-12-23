@@ -32,7 +32,11 @@ fn manifests(root: &Path) -> BTreeMap<String, PathBuf> {
     crates
         .map(|entry| entry.unwrap().path())
         .filter(|dir| dir.join("Cargo.toml").is_file())
-        .chain([root.join("demo"), root.join("fuzz")])
+        .chain([
+            root.join("demo"),
+            root.join("demo/worker"),
+            root.join("fuzz"),
+        ])
         .map(|dir| {
             let path = dir.join("Cargo.toml");
             let name = read_toml(&path)["package"]["name"]
@@ -133,7 +137,7 @@ fn the_demo_fonts_match_the_embedded_release() {
     let Some(root) = workspace_root() else {
         return;
     };
-    let recipes = std::fs::read_to_string(root.join("justfile")).unwrap();
+    let recipes = std::fs::read_to_string(root.join("demo/justfile")).unwrap();
     let tag = recipes.lines().find_map(|line| {
         let (key, value) = line.split_once(":=")?;
         (key.trim() == "typst_assets_version").then(|| value.trim().trim_matches('"'))

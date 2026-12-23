@@ -1,15 +1,20 @@
-set ignore-comments := true
+set lazy
+set default-list
+set ignore-comments
 
-# The typst-assets tag the demo's browser fonts come from.
-typst_assets_version := "0.15.1"
-
-# List the recipes.
-[private]
-default:
-    @just --list --unsorted
+# The demo app: `just demo <recipe>`, or `just <recipe>` in demo/.
+mod demo
 
 # Check the workspace and both demo builds. Run test-cli-parity separately on x86_64 Linux.
-ci: fmt audit deny clippy doc build test test-features build-wasm check-windows package demo-test demo-build demo-build-fullstack
+ci: fmt audit deny clippy doc build test test-features build-wasm check-windows package demo::test demo::build demo::build-fullstack
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! devenv processes status demo:serve >/dev/null 2>&1; then
+        devenv up -d demo:serve
+        trap 'devenv down' EXIT
+    fi
+    devenv processes wait
+    devenv shell -- just demo e2e
 
 # Build the workspace.
 build:
@@ -146,7 +151,7 @@ audit:
 # Check advisories, bans, licenses and sources for the workspace and demo.
 deny:
     cargo deny --locked check --hide-inclusion-graph
-    cargo deny --manifest-path demo/Cargo.toml --config deny.toml --locked check --hide-inclusion-graph
+    cargo deny --manifest-path demo/Cargo.toml --workspace --config deny.toml --locked check --hide-inclusion-graph
 
 # Verify all publishable crates from their packaged sources.
 package:
@@ -156,75 +161,3 @@ package:
 [group("release")]
 publish-dry-run:
     cargo publish --dry-run --workspace --locked
-
-# Build Tailwind CSS and daisyUI into demo/build.
-[working-directory("demo")]
-demo-css:
-    npm ci
-    npm run build
-
-# Fetch the demo's browser fonts from the pinned typst-assets release.
-[working-directory("demo")]
-demo-fonts:
-    #!/usr/bin/env bash
-    set -euo pipefail
-
-    fonts=()
-    while IFS= read -r font || [[ -n "$font" ]]; do
-        fonts+=("$font")
-    done < ../crates/diotypst/src/fonts.txt
-
-    prefix="typst-assets-{{ typst_assets_version }}/files/fonts"
-
-    rm -rf public/fonts
-    mkdir -p public/fonts
-    curl --fail --silent --show-error --location \
-        "https://github.com/typst/typst-assets/archive/refs/tags/v{{ typst_assets_version }}.tar.gz" \
-        | tar -xz -C public/fonts --strip-components=3 "${fonts[@]/#/$prefix/}"
-
-[private]
-demo-assets: demo-css demo-fonts
-
-# Run the demo's shared and server tests.
-[working-directory("demo")]
-demo-test: demo-css
-    cargo test --locked
-    cargo test --locked --features server
-
-# Bundle the web SPA and Cloudflare Worker in demo/dist.
-[working-directory("demo")]
-demo-build: demo-assets
-    rm -rf dist
-    dx bundle --locked --release --platform web --fullstack false --debug-symbols false --out-dir dist
-    worker-build --release --out-dir dist/worker . --locked --no-default-features --features worker
-
-# Build the native fullstack demo in demo/target/fullstack.
-[working-directory("demo")]
-demo-build-fullstack: demo-assets
-    dx bundle --locked --release --fullstack true --debug-symbols false --out-dir target/fullstack
-
-# Deploy the built demo to production.
-[group("deployment")]
-[working-directory("demo")]
-demo-deploy:
-    wrangler deploy
-
-# Upload the built demo as a pull request preview.
-[group("deployment")]
-[working-directory("demo")]
-demo-preview pull_request commit:
-    #!/usr/bin/env bash
-    set -euo pipefail
-
-    pr={{ quote(pull_request) }}
-    commit={{ quote(commit) }}
-    tag="${commit:0:7}"
-    output="$(mktemp)"
-    trap 'rm -f "$output"' EXIT
-
-    WRANGLER_OUTPUT_FILE_PATH="$output" wrangler versions upload \
-        --tag "$tag" \
-        --message "Preview for PR #$pr ($tag)" \
-        --preview-alias "pr-$pr" >&2
-
-    jq --compact-output --exit-status 'select(.type == "version-upload")' "$output"

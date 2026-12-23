@@ -299,8 +299,8 @@ fn render_source_range_label(range: RenderSourceRange) -> String {
 mod tests {
     use super::*;
     use diotypst::{
-        HeadlessRender, Project, ProjectValidationError, RenderArtifact, RenderEnvironment,
-        RenderFormat, render_html, use_typst_render,
+        HeadlessRender, Project, RenderArtifact, RenderEnvironment, RenderFormat, render_html,
+        use_typst_render,
     };
     use dioxus::prelude::*;
     use std::cell::RefCell;

@@ -1,7 +1,7 @@
 //! Cloudflare Worker backend for the demo's Cloudflare-SPA deployment.
 //!
 //! Cloudflare serves the static Dioxus bundle directly and only invokes this
-//! Worker for `/typst/*` (see `wrangler.toml`'s `run_worker_first`). The one
+//! Worker for `/typst/*` (see `cloudflare.config.ts`'s `runWorkerFirst`). The one
 //! route is a package proxy adapter over the shared sans-IO core
 //! (`typst_package_source::ProxyArchiveRequest`): spec validation, Package
 //! Policy enforcement, upstream URL construction, and the response headers all
@@ -15,7 +15,9 @@ use typst_package_source::{
 };
 use worker::{Context, Env, Fetch, Headers, Method, Request, Response, Url, event};
 
-use crate::packages::demo_package_policy;
+#[path = "../../src/packages.rs"]
+mod packages;
+use packages::demo_package_policy;
 
 /// Same-origin base path the SPA's `FetchPackageSource::proxy()` fetches from,
 /// mirroring `diotypst::SERVER_PACKAGE_PROXY_BASE`.

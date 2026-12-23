@@ -981,6 +981,13 @@ dependencies = [
  "tokio",
  "typst-package-source",
  "web-sys",
+]
+
+[[package]]
+name = "demo-worker"
+version = "0.0.0"
+dependencies = [
+ "typst-package-source",
  "worker",
 ]
 

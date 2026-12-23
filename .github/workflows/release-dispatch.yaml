@@ -108,7 +108,7 @@ jobs:
 
       - name: Check nested workspaces
         run: |
-          cargo tree --locked --manifest-path demo/Cargo.toml --depth 0
+          cargo tree --workspace --locked --manifest-path demo/Cargo.toml --depth 0
           cargo generate-lockfile --manifest-path fuzz/Cargo.toml
 
       - name: Test workspace and embedded engine

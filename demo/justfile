@@ -1,0 +1,85 @@
+set lazy
+set default-list
+set ignore-comments
+
+typst_assets_version := "0.15.1"
+
+[private]
+install:
+    npm ci --ignore-scripts
+
+# Build Tailwind CSS and daisyUI and fetch the browser fonts.
+build-assets: install css fonts
+
+[private]
+css:
+    npm exec -- tailwindcss -i src/style.css -o build/style.css --minify
+
+# Watch the stylesheet and RSX classes.
+watch-assets:
+    npm exec -- tailwindcss -i src/style.css -o build/style.css --watch=always
+
+# Fetch the standard browser fonts from the pinned typst-assets release.
+fonts:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    fonts=()
+    while IFS= read -r font || [[ -n "$font" ]]; do
+        fonts+=("$font")
+    done < ../crates/diotypst/src/fonts.txt
+
+    prefix="typst-assets-{{ typst_assets_version }}/files/fonts"
+    rm -rf public/fonts
+    mkdir -p public/fonts
+    curl --fail --silent --show-error --location \
+        "https://github.com/typst/typst-assets/archive/refs/tags/v{{ typst_assets_version }}.tar.gz" \
+        | tar -xz -C public/fonts --strip-components=3 "${fonts[@]/#/$prefix/}"
+
+# Serve the native fullstack demo for development.
+[positional-arguments]
+serve *args:
+    dx serve --locked --fullstack --interactive false --open false "$@" \
+        @client --platform web --no-default-features --features web \
+        @server --platform server --no-default-features --features server
+
+# Install the Cloudflare CLI and prepare for its custom build.
+prepare-cloudflare: install
+    # Wrangler checks the assets directory before invoking its custom build.
+    mkdir -p dist/public
+
+# Package the Worker and SPA in .cloudflare/output/v1.
+build: prepare-cloudflare
+    npm exec -- cf build
+    test -s .cloudflare/output/v1/workers/default/assets/index.html
+    test -s .cloudflare/output/v1/workers/default/bundle/index.js
+    test -s .cloudflare/output/v1/workers/default/bundle/index_bg.wasm
+
+# Wrangler calls this from cf build, cf deploy and cf previews deploy.
+bundle: clean-web css fonts
+    rm -rf dist
+    dx bundle --locked --release --platform web --fullstack false --debug-symbols false --out-dir dist
+    @large=$(find dist/public -type f -size +26214400c -print -quit); \
+        if [ -n "$large" ]; then echo "Cloudflare asset exceeds 25 MiB: $large" >&2; exit 1; fi
+    worker-build --release --out-dir ../dist/worker worker --locked
+
+# dx copies previous content-hashed WASM files into each new bundle.
+[private]
+clean-web:
+    rm -rf "${CARGO_TARGET_DIR:-target}/dx/demo/release/web/public"
+
+# Build the native fullstack demo in target/fullstack.
+build-fullstack: clean-web build-assets
+    rm -rf target/fullstack
+    dx bundle --locked --release --fullstack true --debug-symbols false --out-dir target/fullstack
+    test -x target/fullstack/server
+    test -s target/fullstack/public/index.html
+
+# Run the shared package policy and native server tests.
+test:
+    cargo test --locked
+    cargo test --locked --features server
+
+# Run the browser tests against the running demo.
+[positional-arguments]
+e2e *args:
+    npm exec -- playwright test "$@"

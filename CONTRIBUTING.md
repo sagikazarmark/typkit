@@ -39,13 +39,13 @@ Revise an existing decision in place when it changes.
 | Pack targets | `just build-wasm check-windows` for cross checks; `just test-platform` on Linux, macOS and Windows |
 | CLI behavior | `just test-cli-parity` on x86_64 Linux downloads and verifies the official Typst CLI and compares the release executable |
 | Dependencies and packaging | `just audit deny package` checks the tracked locks, policies and all six packaged sources |
-| [Demo](demo/README.md) | `just demo-test demo-build demo-build-fullstack` tests and builds the web app, Worker and native server |
+| [Demo](demo/README.md) | `just demo::test demo::build demo::build-fullstack` tests and builds the web app, Worker and native server. Run `just demo e2e` against `devenv up demo:serve` for browser coverage. |
 
 Run **`just ci` from a clean checkout** for the combined suite, plus
 `just test-platform` and `just test-cli-parity` on their supported hosts.
 Allow space for separate root and demo targets. `just package` runs
 `cargo package --workspace --locked`; the registry dry run is separate
-(`just publish-dry-run`). Local checks never deploy. The [Demo workflow](demo/README.md#build-and-deploy)
+(`just publish-dry-run`). Local checks never deploy. The [Deploy workflow](demo/README.md#build-and-deploy)
 deploys `main` to production and previews eligible pull requests.
 
 An all-feature build can hide missing feature gates. For a change to the pack
