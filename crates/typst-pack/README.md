@@ -88,7 +88,7 @@ fonts, discovery variants, inputs, output formats, extraction, and pipes.
 ## Library
 
 ```console
-cargo add typst-pack@0.10 --features embedded-fonts,fs
+cargo add typst-pack@0.11 --features embedded-fonts,fs
 ```
 
 The core needs no features. `fs` reads projects, packages, and fonts from the

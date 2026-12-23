@@ -12,7 +12,7 @@ examples on this page are compile-checked against the current source.
 ## Add the dependency
 
 ```console
-cargo add typst-pack@0.10 --features embedded-fonts,fs
+cargo add typst-pack@0.11 --features embedded-fonts,fs
 ```
 
 All features are opt-in:

@@ -2,7 +2,7 @@ use crate::Layout;
 use typst::World;
 use typst::introspection::PagedPosition;
 use typst::layout::{Abs, Frame, FrameItem, Point, Size};
-use typst::syntax::{RootedPath, Source, VirtualPath, VirtualRoot};
+use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::visualize::{Curve, CurveItem, FillRule, Geometry, Shape};
 use typst_ide::Jump as IdeJump;
 
@@ -19,7 +19,8 @@ pub struct PagePoint {
 #[derive(Clone, Debug)]
 pub enum Jump {
     /// An exact incremental source and a UTF-8 byte offset within it.
-    /// `source.id()` identifies the project file or package.
+    /// `source.id()` identifies the project file or package. Convert the parsed
+    /// offset with [`Layout::project_offset`] before editing a project file.
     Source { source: Source, offset: usize },
     /// A generated run with no source span, e.g. a value from `sys.inputs`.
     Text(String),
@@ -29,24 +30,83 @@ pub enum Jump {
     Page(PagePoint),
 }
 
-impl Layout<'_> {
-    /// Retrieve the actual parsed source for a project path, including an include.
-    pub fn source(&self, path: &str) -> Option<Source> {
-        let path = VirtualPath::new(path).ok()?;
-        self.world.project().file(&path)?;
-        let id = RootedPath::new(VirtualRoot::Project, path).intern();
-        self.world.source(id).ok()
+/// Typst's file store strips one leading UTF-8 BOM when parsing. Keep the
+/// displacement with the exact source, never with the reusable frame.
+#[derive(Clone, Debug)]
+pub(crate) struct ProjectSource {
+    pub(crate) source: Source,
+    pub(crate) prefix: usize,
+}
+
+impl ProjectSource {
+    fn parsed_offset(&self, byte: usize) -> Option<usize> {
+        let offset = byte.checked_sub(self.prefix)?;
+        self.source
+            .text()
+            .is_char_boundary(offset)
+            .then_some(offset)
     }
 
-    /// Where the text containing a UTF-8 cursor appears, not individual caret geometry.
+    #[cfg(feature = "geometry")]
+    pub(crate) fn is_boundary(&self, byte: usize) -> bool {
+        // A selection may start before the BOM even though it has no glyph.
+        byte == 0 || self.parsed_offset(byte).is_some()
+    }
+}
+
+impl Layout<'_> {
+    /// Retrieve the actual parsed source for a project path, including an include.
+    /// Its text omits one leading UTF-8 BOM, unlike [`crate::Session::text`].
+    pub fn source(&self, path: &str) -> Option<Source> {
+        Some(self.source_at(path)?.source)
+    }
+
+    pub(crate) fn source_at(&self, path: &str) -> Option<ProjectSource> {
+        let path = VirtualPath::new(path).ok()?;
+        // Avoid permanently interning arbitrary missing paths.
+        let file = self.world.project().file(&path)?;
+        let id = RootedPath::new(VirtualRoot::Project, path).intern();
+        self.parsed_file(id, file.bytes())
+    }
+
+    pub(crate) fn project_source(&self, id: FileId) -> Option<ProjectSource> {
+        if !matches!(id.get().root(), VirtualRoot::Project) {
+            return None;
+        }
+        let file = self.world.project().file(id.vpath())?;
+        self.parsed_file(id, file.bytes())
+    }
+
+    fn parsed_file(&self, id: FileId, bytes: &[u8]) -> Option<ProjectSource> {
+        let source = self.world.source(id).ok()?;
+        let bom = "\u{feff}".as_bytes();
+        let prefix = if bytes.starts_with(bom) { bom.len() } else { 0 };
+        (bytes.len() - prefix == source.text().len()).then_some(ProjectSource { source, prefix })
+    }
+
+    /// Convert a parsed byte boundary (e.g. from [`Jump::Source`]) to a byte
+    /// boundary for [`crate::Session::edit`] in this generation. Returns `None`
+    /// for package files, missing or invalid sources and invalid offsets.
+    pub fn project_offset(&self, file: FileId, offset: usize) -> Option<usize> {
+        let parsed = self.project_source(file)?;
+        parsed
+            .source
+            .text()
+            .is_char_boundary(offset)
+            .then(|| parsed.prefix + offset)
+    }
+
+    /// Where the text containing a cursor appears, not individual caret geometry.
+    /// Pass a UTF-8 byte boundary in the project file, counting any leading BOM.
+    /// A cursor before the BOM has no parsed position.
     pub fn positions_for_cursor(&self, path: &str, offset: usize) -> Vec<PagePoint> {
-        let Some(source) = self.source(path) else {
+        let Some(parsed) = self.source_at(path) else {
             return Vec::new();
         };
-        if !source.text().is_char_boundary(offset) {
+        let Some(offset) = parsed.parsed_offset(offset) else {
             return Vec::new();
-        }
-        typst_ide::jump_from_cursor(self.document, &source, offset)
+        };
+        typst_ide::jump_from_cursor(self.document, &parsed.source, offset)
             .into_iter()
             .filter_map(|pos| self.image_point(pos))
             .collect()

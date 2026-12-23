@@ -17,7 +17,7 @@ your own font bytes.
 
 ```toml
 [dependencies]
-typst-session = "0.10"
+typst-session = "0.11"
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
 ```
 
@@ -81,11 +81,127 @@ incremental source; reparsing the same text can assign different spans.
 - `Jump::Source` includes the source (check its file ID for package origin) and
   a byte offset. `Jump::Text` returns a generated run without a source span.
   `Jump::Url` and `Jump::Page` leave link handling to the host.
-- For geometry, pair `layout.document().pages()` with `layout.pages()` in order.
-  Cache span-based geometry by `frame_hash` and resolve offsets for each generation
-  using `layout.world()`. For PDF, enable `pdf` on `typst-embed` and call
+- For PDF, enable `pdf` on `typst-embed` and call
   `export_pdf(layout.world(), layout.document(), &options)` through the same
   checked borrow. HTML needs its own compilation.
+
+## Project bytes and parsed sources
+
+Use UTF-8 byte boundaries in the **original project file** for `Session::edit`,
+`Layout::positions_for_cursor`, `Layout::caret_for_cursor` and all `GlyphIndex`
+queries and results, including `Stop::src`. Count both bytes of CRLF and all
+three bytes of a leading UTF-8 BOM. Each included file has its own offsets.
+For `"\u{feff}Abcd"`, `A` occupies `3..4` and the end is 7. Byte 0 is a valid
+selection boundary before the BOM but has no caret or IDE position. Bytes 1
+and 2 are invalid.
+
+`Layout::source` returns Typst's parsed `Source`, which omits one leading BOM.
+`Jump::Source` offsets index **that source**, so use them directly for syntax
+lookup. To move an editor selection or edit the original file, convert a jump
+in the same checked layout. Package sources have no project offset.
+
+```rust
+use typst_session::{Jump, Layout, PagePoint};
+
+fn project_hit(layout: Layout<'_>, point: PagePoint) -> Option<(String, usize)> {
+    let Jump::Source { source, offset } = layout.jump_from_click(point)? else {
+        return None;
+    };
+    let byte = layout.project_offset(source.id(), offset)?;
+    Some((source.id().vpath().get_without_slash().to_owned(), byte))
+}
+```
+
+For a textarea, convert UTF-16 against the original text. Inside `Driver::query`,
+check `layout.world().project().file_bytes(&path)? == text.as_bytes()` before
+using that byte for the caret and, on a miss, the first `positions_for_cursor`
+baseline. Comparing the parsed text instead would reject a matching file with
+a BOM. Keep the original bytes on open and save.
+
+## Carets and selections (`geometry` feature)
+
+For synchronous queries, replace the `typst-session` dependency above with:
+
+```toml
+[dependencies]
+typst-session = { version = "0.11", features = ["geometry"] }
+```
+
+Add `"driver"` alongside `"geometry"` for scheduled queries.
+The first geometry query builds a `GlyphIndex` for the displayed generation.
+Rendering pages and following links do not build it. Clones of the returned
+`Arc` share snapshot data; always check the displayed generation again for a
+new interaction. The session reuses unresolved glyphs by `frame_hash` and
+resolves spans against the compiled sources anew after every compilation.
+
+```rust
+# #[cfg(feature = "geometry")]
+# {
+use typst_session::{Caret, Generation, Rect, Session};
+
+fn highlight(session: &Session, displayed: Generation, path: &str,
+             start: usize, end: usize) -> Option<(Caret, Vec<Rect>)> {
+    let layout = session.layout(displayed)?;
+    let file = layout.source(path)?.id();
+    let caret = layout.caret_for_cursor(path, end)?;
+    let rects = layout.glyphs().selection(file, start..end);
+    Some((caret, rects))
+}
+# use typst_session::typst_embed::{FontSet, Project, RenderEnvironment};
+# let env = RenderEnvironment::builder()
+#     .font_set(FontSet::from_font_files(typst_assets::fonts())).build()?;
+# let mut s = Session::new(env.world(Project::from_source("Draft"))?);
+# let token = s.compile().generation;
+# let (caret, rects) = highlight(&s, token, "main.typ", 0, 5).unwrap();
+# assert!(caret.exact && rects.len() == 1);
+# }
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+- Only project text leaves contribute stops. Offsets are UTF-8 bytes; invalid
+  boundaries give `None` or an empty selection. Coordinates are image points
+  including rendered bleed. Page numbers are zero-based occurrences, even for
+  repeated images. A repeated source range can have several highlights but a
+  caret returns just one position.
+- `caret` and `caret_for_cursor` mark glyph anchors as `exact`, including
+  byte-proportional interpolation inside a ligature. In markup gaps the
+  preceding glyph gives an approximate caret; before the first there is none.
+  `step` moves by glyph boundaries in source order. `vertical` and `line_bounds`
+  need a direct anchor. Check the returned file before moving across includes.
+- `offset_at` snaps to a stop even from whitespace. Use `jump_from_click` for
+  actual targets, including generated text, package sources and links.
+  `lines()` groups nearby baselines (0.5 pt tolerance) and orders stops by x.
+  Selection merges whole glyphs starting in the range into one box per line.
+  These are approximations for transformed text (unscaled font metrics),
+  complex clusters, bidirectional text and multi-column layouts.
+- Shaped byte lengths can differ from the source, e.g. `#lower[İabc]` or
+  `#upper[ıabc]`. Stops stay within a text leaf on UTF-8 boundaries, but can
+  overlap, cover neighboring characters or be missing. `exact` describes a
+  glyph anchor, not a one-to-one mapping. Check the source model before
+  applying page commands such as deletion.
+
+With both features, use the same session through `Driver::query`:
+
+```rust
+# #[cfg(all(feature = "driver", feature = "geometry"))]
+# {
+use typst_session::{Caret, Driver, Generation};
+
+async fn marker(driver: &Driver, displayed: Generation, path: String, byte: usize)
+    -> Option<Caret>
+{
+    driver.query(displayed, move |layout| layout.caret_for_cursor(&path, byte))
+        .await.flatten()
+}
+# }
+```
+
+Recheck the active project, displayed generation and cursor after awaiting.
+If you need to distinguish a rejected query from a missing glyph caret, keep
+the outer `Option` or try `positions_for_cursor` inside the same callback.
+
+Geometry adapted from Mark Sagi-Kazar's `typst-editor` (`crates/engine/src/glyphs.rs`
+and `layout.rs`, `a7382b1132572e774b4a526cae39b41ff8ec53ee`, MIT OR Apache-2.0).
 
 ## Scheduled previews (`driver` feature)
 

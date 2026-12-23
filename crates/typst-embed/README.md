@@ -11,7 +11,7 @@ This crate owns the target-agnostic path from an explicit Typst Project and Rend
 
 ```toml
 [dependencies]
-typst-embed = "0.10"
+typst-embed = "0.11"
 ```
 
 ## Quick Start
@@ -229,6 +229,13 @@ The async `PackageSource` trait is the World Preparation seam. Enable `browser` 
 
 ## Project Packs
 
+For the pack examples, use this dependency instead:
+
+```toml
+[dependencies]
+typst-embed = { version = "0.11", features = ["pack"] }
+```
+
 The `pack` feature (wasm-safe) reads and writes Project Packs: single-file `.typk` archives of a
 whole Typst Project defined by the
 [`typst-pack`](https://docs.rs/typst-pack) crate. A pack carries the project
@@ -270,6 +277,99 @@ containers: every face of a packed font file or collection is available to the d
 Packs use format version 2. Archives written by typst-pack 0.5 or earlier (format version 1) are
 rejected rather than migrated; recreate them from their Typst Projects.
 
+### Checking packages as they arrive
+
+While editing, check a manual upload before installing it, or wrap the application's
+async source once before handing it to package preparation or a live session:
+
+```rust
+# #[cfg(feature = "pack")]
+# {
+use std::sync::Arc;
+use typst_embed::{MemoryPackages, PackageBundle, Project, ProjectPack};
+
+let bundle = PackageBundle::builder("@demo/badge:0.1.0".parse().expect("valid spec"))
+    .file("lib.typ", "#let badge = [New]")
+    .build()?;
+let pack = ProjectPack::builder(Project::from_source("Draft"))
+    .external_package_bundle(bundle.clone())
+    .build()?;
+
+pack.verify_package(&bundle)?;
+let source = pack.checked_source(Arc::new(MemoryPackages::new([bundle])?));
+# assert!(pollster::block_on(source.resolve(&pack.external_packages()[0])).is_ok());
+# }
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Both paths check the exact tree of a matching external requirement, including
+the name and version in `typst.toml` if present. Other requirements can still be
+missing. New imports without a matching requirement pass through unchecked, so
+keep your package policy in place. The wrapper always checks the requested spec,
+even for a pack with no external packages. Use `pack.verify_external_packages(&env)`
+to require **all** external packages, or `pack.render_environment_from(&env)`
+to build a complete environment with exact packages and fonts.
+
+### Resolving fonts while editing
+
+The strict environment builder checks packages first and stops at the first
+missing requirement. `pack.resolve_fonts` works independently of packages. It
+returns an explicit `FontSet` and **all** missing external font containers in
+pack order. An editor can preview the available subset with warnings; an app
+that requires exact fonts can reject that preview and show the missing digests.
+
+Pass the complete current project font list, starting with `pack.font_files()`.
+Omitting an embedded container removes it even if the host offers it. An
+external requirement survives omission: the exact file must come from the
+project or the host. Matching uses SHA-256 of the whole file, never family
+names or manifest face counts. The set keeps every readable face in pack
+order, then appends new project files once in upload order. Unrelated host
+fonts stay out. If you want ordinary host defaults for projects without
+external font pins, skip this restriction for those projects.
+
+```rust
+# #[cfg(feature = "pack")]
+# {
+# use typst_embed::{Project, ProjectPack, RenderEnvironment};
+# let file = typst_assets::fonts().next().unwrap();
+# let pack = ProjectPack::builder(Project::from_source("Draft"))
+#     .external_font_file(file).build()?;
+# let host = RenderEnvironment::builder().font_set(typst_embed::FontSet::empty()).build()?;
+let mut current = pack.font_files().to_vec(); // update on additions and removals
+// Check bundles at ingress, including those from a one-shot host environment.
+for bundle in host.package_bundles() {
+    pack.verify_package(bundle)?;
+}
+let (available, missing) = pack.resolve_fonts(
+    current.iter().map(Vec::as_slice), host.font_set(),
+)?;
+// Keep the host's packages, inputs and date. The app supplies project overrides.
+let preview = host.to_builder().font_set(available).build()?;
+for pin in &missing {
+    // Request the exact file; families are only hints.
+    let digest: String = pin.container_digest().iter().map(|b| format!("{b:02x}")).collect();
+    eprintln!("Missing {:?} (SHA-256: {digest})", pin.families());
+}
+# assert_eq!(missing.len(), 1);
+# let world = preview.world(pack.project().clone())?;
+# current.push(file.to_vec());
+# let (expected, missing) = pack.resolve_fonts(current.iter().map(Vec::as_slice), host.font_set())?;
+# assert!(missing.is_empty());
+# assert_ne!(world.environment().font_set(), &expected);
+# }
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+For export, resolve again when the project files or trusted host change,
+including edits made before the next UI update. Inside the current layout
+query, require `missing.is_empty()` **and**
+`layout.world().environment().font_set() == &expected`, where `expected` is
+the set for those independent, current inputs. This catches a direct driver
+replacement, including reordered or extra fonts. Recheck the accepted generation
+and inputs after awaiting the result. A previous successful resolution cannot
+authorize reuse. A fresh one-shot export can still use independently verified
+inputs. Apply the same package checks and other export policies on both paths.
+
 ### Editing a pack
 
 Keep the imported `ProjectPack`. An untouched `from_bytes` → `to_bytes` round trip
@@ -294,6 +394,78 @@ Edits use the current encoder. `with_metadata(None)` clears the metadata; changi
 metadata alone changes the archive but not `pack.as_pack().identity()`. Project edits
 can leave requirements stale or incomplete. Fulfilling an external requirement at
 render time checks the exact digest and does not change the pack.
+
+### Saving dependency edits
+
+Use `reconcile_dependencies` to keep **all external requirements** and edit
+the embedded resources. Start with `pack.package_bundles()` and `pack.font_files()`.
+Pass the complete current lists, including any exact fulfillments. Omission
+removes an embedded resource. Package specs must be unique; a changed tree at
+an embedded spec replaces it. External specs are always checked, even on a
+no-op. Fonts follow `resolve_fonts`: keep surviving order and dispositions,
+then append distinct new uploads once. Host fonts only supply exact matches.
+
+An editor can save world overrides and unshadowed downloads still installed
+by its driver. From the rest of the environment take only external pins:
+
+```rust
+# #[cfg(feature = "pack")]
+# {
+use typst_embed::{PackageBundle, ProjectPack, ProjectPackError, ProjectWorld};
+
+fn save_editor(
+    original: &ProjectPack, world: &ProjectWorld,
+    resolved: &[PackageBundle], fonts: &[Vec<u8>],
+) -> Result<Vec<u8>, ProjectPackError> {
+    let host = world.environment();
+    let mut selected = world.package_overrides().clone();
+    for bundle in resolved {
+        if selected.get(bundle.spec()).is_none()
+            && host.package_bundle(bundle.spec()) == Some(bundle)
+        {
+            selected.upsert(bundle.clone());
+        }
+    }
+    for spec in original.external_packages() {
+        if selected.get(spec).is_none() && let Some(bundle) = host.package_bundle(spec) {
+            selected.upsert(bundle.clone());
+        }
+    }
+    original.clone().with_project(world.project().clone())?
+        .reconcile_dependencies(selected.bundles(), fonts.iter().map(Vec::as_slice), host.font_set())?
+        .to_bytes()
+}
+# }
+```
+
+A form application can instead pass only its model's packages and current
+font files, with built-ins as candidates (`FontSet::empty()` for none).
+Assemble the project with its assets and form files first. Keep reserved
+path checks and metadata decisions, including preserving authors, in the app:
+
+```rust
+# #[cfg(feature = "pack")]
+# {
+use std::sync::Arc;
+use typst_embed::{FontSet, PackageBundle, Project, ProjectPack, ProjectPackError, ProjectPackMetadata};
+
+fn save_form(
+    original: &ProjectPack, project: Project, metadata: Option<ProjectPackMetadata>,
+    packages: &[PackageBundle], fonts: &[Arc<[u8]>], builtins: &FontSet,
+) -> Result<Vec<u8>, ProjectPackError> {
+    original.clone().with_project(project)?.with_metadata(metadata)
+        .reconcile_dependencies(packages, fonts.iter().map(AsRef::as_ref), builtins)?
+        .to_bytes()
+}
+# }
+```
+
+Fulfillment, duplicate font bytes and package file reordering alone preserve
+the original archive. File or metadata edits need no missing resources.
+Adding, replacing or removing a dependency requires **every** retained pin's
+exact bytes. If any are unavailable, or rebuilding would change a foreign
+font's face listing, the operation fails. Keep the original and retry with
+corrected inputs. For other policies:
 
 - To **replace** dependencies, `pack.replace_dependencies()` starts a builder with
   the same project and metadata and **no dependencies**. Add every resource to keep,

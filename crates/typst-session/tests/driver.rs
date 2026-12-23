@@ -272,6 +272,88 @@ fn ordered_edits_checked_queries_and_latest_only_delivery() {
     pollster::block_on(burst());
 }
 
+#[cfg(all(feature = "geometry", not(target_arch = "wasm32")))]
+#[test]
+fn driver_uses_the_same_project_bytes_for_carets_and_ide_fallback() {
+    pollster::block_on(async {
+        let text = "\u{feff}#upper[ß]\r\n#pagebreak()\r\nSecond";
+        let d = Driver::new(session(text));
+        let mut updates = d.subscribe();
+        let first = settled(&mut updates).await.current_generation().unwrap();
+        let (baseline, caret) = d
+            .query(first, move |layout| {
+                assert_eq!(layout.world().project().file_bytes(MAIN)?, text.as_bytes());
+                let at = text.find('ß')?;
+                assert!(layout.caret_for_cursor(MAIN, at).is_none());
+                assert!(layout.positions_for_cursor(MAIN, at + 1).is_empty());
+                let point = *layout.positions_for_cursor(MAIN, at).first()?;
+                let caret = layout.caret_for_cursor(MAIN, text.len())?;
+                Some((point, caret))
+            })
+            .await
+            .flatten()
+            .unwrap();
+        assert_eq!((baseline.page, caret.page, caret.exact), (0, 1, true));
+
+        d.update(|s| s.edit(MAIN, 0..3, "").unwrap()).unwrap();
+        let next = settled(&mut updates).await;
+        assert_eq!(next.snapshot.report.unwrap().pages_rendered, 0);
+        assert!(d.query(first, |l| l.glyphs()).await.is_none());
+        d.query(next.current_generation().unwrap(), move |layout| {
+            assert_eq!(layout.positions_for_cursor(MAIN, 7)[0], baseline);
+            assert_eq!(layout.caret_for_cursor(MAIN, text.len() - 3), Some(caret));
+            assert_eq!(layout.caret_for_cursor(MAIN, text.len()), None);
+        })
+        .await
+        .unwrap();
+    });
+}
+
+#[cfg(all(feature = "geometry", not(target_arch = "wasm32")))]
+#[test]
+fn geometry_queries_reject_foreign_superseded_failed_and_closed_generations() {
+    pollster::block_on(async {
+        let d = Driver::new(session("Word"));
+        let mut updates = d.subscribe();
+        let first = settled(&mut updates).await.current_generation().unwrap();
+        let foreign = session("Word").compile().generation;
+        assert_eq!(foreign.number(), first.number());
+        assert!(d.query(foreign, |l| l.glyphs()).await.is_none());
+        let caret = d
+            .query(first, |l| l.caret_for_cursor(MAIN, 0))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(caret.exact);
+        assert_eq!(d.state().current_generation(), Some(first));
+
+        // Supersede an already computed result before delivery.
+        let editor = d.clone();
+        let answer = d
+            .query(first, move |l| {
+                let glyphs = l.glyphs();
+                editor
+                    .update(|s| s.set_file(MAIN, "#oops").unwrap())
+                    .unwrap();
+                glyphs
+            })
+            .await;
+        assert!(answer.is_none());
+        let failed = settled(&mut updates).await;
+        assert!(failed.is_stale());
+        assert!(d.query(first, |l| l.glyphs()).await.is_none());
+        d.update(|s| s.set_file(MAIN, "// note\nWord").unwrap())
+            .unwrap();
+        let current = settled(&mut updates).await.current_generation().unwrap();
+        assert!(d.query(first, |l| l.glyphs()).await.is_none());
+        let glyphs = d.query(current, |l| l.glyphs()).await.unwrap();
+        assert_eq!(glyphs.stops()[0].src.start, 8);
+        assert_eq!(glyphs.caret(glyphs.stops()[0].file, 8), Some(caret));
+        d.shutdown();
+        assert!(d.query(current, |l| l.glyphs()).await.is_none());
+    });
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn pending_notifies_once_but_counts_every_submission() {

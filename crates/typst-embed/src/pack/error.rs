@@ -25,8 +25,8 @@ pub enum ProjectPackError {
         error: PackageBundleError,
     },
 
-    /// More than one vendored Package Bundle has the same exact package spec.
-    #[error("more than one vendored package bundle has the exact spec {spec}")]
+    /// More than one Package Bundle has the same exact package spec.
+    #[error("more than one package bundle has the exact spec {spec}")]
     DuplicatePackage {
         /// The exact package spec that appeared more than once.
         spec: PackageSpec,
@@ -36,6 +36,13 @@ pub enum ProjectPackError {
     #[error("a font file could not be parsed as a font")]
     UnrecognizedFont,
 
+    /// An edited dependency list would silently drop a package with no files.
+    #[error("cannot embed package {spec} because it contains no files")]
+    EmptyEmbeddedPackage {
+        /// The exact package spec of the empty bundle.
+        spec: PackageSpec,
+    },
+
     /// An external Package Bundle contains no files and cannot establish a tree identity.
     #[error("external package {spec} contains no files, so it has no package-tree identity")]
     EmptyExternalPackage {
@@ -43,8 +50,8 @@ pub enum ProjectPackError {
         spec: PackageSpec,
     },
 
-    /// An exact external package requirement is not present in the Render Environment.
-    #[error("the pack requires external package {spec}, which the render environment lacks")]
+    /// An exact external package requirement was not supplied.
+    #[error("the pack requires external package {spec}, which is unavailable")]
     MissingExternalPackage {
         /// The exact package spec the pack requires.
         spec: PackageSpec,
@@ -74,6 +81,13 @@ pub enum ProjectPackError {
         container_digest: [u8; 32],
         /// The family names of the required container's faces.
         families: Vec<String>,
+    },
+
+    /// Rebuilding from the exact bytes would change a retained font requirement.
+    #[error("cannot preserve the original font requirement for {digest}")]
+    ChangedFontRequirement {
+        /// The original container's SHA-256 digest.
+        digest: typst_pack::Digest,
     },
 
     /// The pack's Render Environment could not be built.

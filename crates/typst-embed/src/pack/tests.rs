@@ -1,5 +1,11 @@
 use super::*;
-use crate::RenderDate;
+use crate::{MemoryPackages, RenderDate};
+use pollster::block_on;
+use std::collections::VecDeque;
+use std::sync::Mutex;
+
+mod edit;
+mod fonts;
 
 /// Decode `.typk` bytes with the raw typst-pack reader, so the assertions
 /// below check the archive itself rather than our own round-trip.
@@ -121,7 +127,7 @@ fn project_pack_embeds_and_restores_font_files() {
     let read = ProjectPack::from_bytes(&bytes).expect("pack should parse back");
 
     assert_eq!(read.font_files(), std::slice::from_ref(&font));
-    assert_eq!(read.font_set().container_files_where(|_| true), [font]);
+    assert_eq!(read.font_set(), FontSet::from_font_files([font]));
 }
 
 #[test]
@@ -209,6 +215,156 @@ fn project_pack_verifies_exact_external_package_trees() {
                 .expect("external spec should parse"),
         })
     );
+}
+
+#[test]
+fn incoming_packages_are_checked_independently_of_other_missing_requirements() {
+    let first = cetz_bundle(b"first");
+    let second = PackageBundle::builder("@demo/second:1.0.0".parse().unwrap())
+        .file("lib.typ", "second")
+        .build()
+        .unwrap();
+    let new_import = PackageBundle::builder("@preview/cetz:0.4.3".parse().unwrap())
+        .file("lib.typ", "new")
+        .build()
+        .unwrap();
+    let pack = ProjectPack::builder(Project::from_source("Draft"))
+        .external_package_bundle(first.clone())
+        .external_package_bundle(second.clone())
+        .build()
+        .unwrap();
+    let source = pack.checked_source(Arc::new(
+        MemoryPackages::new([first.clone(), second.clone(), new_import.clone()]).unwrap(),
+    ));
+
+    let pending =
+        [&first, &second, &new_import].map(|bundle| (bundle, source.resolve(bundle.spec())));
+    for (bundle, resolution) in pending {
+        pack.verify_package(bundle).unwrap();
+        assert_eq!(block_on(resolution), Ok(bundle.clone()));
+    }
+
+    let partial = RenderEnvironment::builder()
+        .package_bundle(first)
+        .build()
+        .unwrap();
+    let missing = ProjectPackError::MissingExternalPackage {
+        spec: second.spec().clone(),
+    };
+    assert_eq!(
+        pack.verify_external_packages(&partial),
+        Err(missing.clone())
+    );
+    assert_eq!(pack.render_environment_from(&partial).unwrap_err(), missing);
+}
+
+fn rejected_at_ingress(pack: &ProjectPack, bundle: PackageBundle) -> ProjectPackError {
+    let error = pack.verify_package(&bundle).unwrap_err();
+    let spec = bundle.spec().clone();
+    let source = pack.checked_source(Arc::new(MemoryPackages::new([bundle]).unwrap()));
+    assert_eq!(
+        block_on(source.resolve(&spec)),
+        Err(PackageResolveError::Malformed {
+            spec: spec.clone(),
+            message: error.to_string(),
+        })
+    );
+    error
+}
+
+#[test]
+fn manual_and_resolved_packages_reject_changed_empty_and_conflicting_trees() {
+    let pack = ProjectPack::builder(Project::from_source("Draft"))
+        .external_package_bundle(cetz_bundle(b"right"))
+        .build()
+        .unwrap();
+    let spec = pack.external_packages()[0].clone();
+    assert_eq!(
+        rejected_at_ingress(&pack, cetz_bundle(b"wrong")),
+        ProjectPackError::MismatchedExternalPackage { spec: spec.clone() }
+    );
+    let empty = PackageBundle::builder(spec.clone()).build().unwrap();
+    assert_eq!(
+        rejected_at_ingress(&pack, empty),
+        ProjectPackError::EmptyExternalPackage { spec: spec.clone() }
+    );
+    let conflict = PackageBundle::builder(spec.clone())
+        .file("lib", "")
+        .file("lib/main.typ", "")
+        .build()
+        .unwrap();
+    let error = rejected_at_ingress(&pack, conflict);
+    assert!(error.to_string().contains(&spec.to_string()));
+    assert!(error.to_string().contains("lib/main.typ"));
+}
+
+#[test]
+fn matching_digest_does_not_excuse_a_contradictory_package_declaration() {
+    let mut pack = sample_pack();
+    let spec = pack.external_packages()[0].clone();
+    let bundle = PackageBundle::builder(spec.clone())
+        .file("typst.toml", package_manifest("other", "0.4.2"))
+        .file("lib.typ", "")
+        .build()
+        .unwrap();
+    // Simulate an archive declaring an external digest without the tree:
+    // the local builder would reject the contradiction at creation time.
+    let tree = typst_pack::package::Tree::new(bundle.files()).unwrap();
+    pack.external_package_requirements[0] =
+        ExternalPackageRequirement::new(spec.clone(), *tree.digest().as_bytes());
+    let error = rejected_at_ingress(&pack, bundle);
+    assert!(error.to_string().contains(&spec.to_string()));
+    assert!(error.to_string().contains("other"));
+}
+
+// Unlike MemoryPackages, this source can answer a request with the wrong spec.
+struct Replies(Mutex<VecDeque<Result<PackageBundle, PackageResolveError>>>);
+
+impl PackageSource for Replies {
+    fn resolve<'a>(&'a self, _: &'a PackageSpec) -> PackageResolveFuture<'a> {
+        let reply = self
+            .0
+            .lock()
+            .unwrap()
+            .pop_front()
+            .expect("unexpected retry");
+        Box::pin(std::future::ready(reply))
+    }
+}
+
+#[test]
+fn checked_source_rejects_wrong_specs_even_without_pins() {
+    let pinned = sample_pack();
+    let unpinned = pinned.replace_dependencies().build().unwrap();
+    let cetz = cetz_bundle(b"");
+    let badge = &pinned.package_bundles()[0];
+
+    for (pack, requested, returned) in [
+        (&unpinned, cetz.spec(), badge),
+        (&pinned, cetz.spec(), badge),
+        (&pinned, badge.spec(), &cetz),
+    ] {
+        let replies = Replies(Mutex::new([Ok(returned.clone())].into()));
+        let source = pack.checked_source(Arc::new(replies));
+        assert!(matches!(
+            block_on(source.resolve(requested)),
+            Err(PackageResolveError::Malformed { spec, message })
+                if &spec == requested && message.contains(&returned.spec().to_string())
+        ));
+    }
+}
+
+#[test]
+fn checked_source_preserves_source_errors_and_allows_explicit_retry() {
+    let bundle = cetz_bundle(b"");
+    let failure = PackageResolveError::Retrieval {
+        spec: bundle.spec().clone(),
+        message: "offline".into(),
+    };
+    let replies = [Err(failure.clone()), Ok(bundle.clone())];
+    let source = sample_pack().checked_source(Arc::new(Replies(Mutex::new(replies.into()))));
+    assert_eq!(block_on(source.resolve(bundle.spec())), Err(failure));
+    assert_eq!(block_on(source.resolve(bundle.spec())), Ok(bundle));
 }
 
 #[test]
