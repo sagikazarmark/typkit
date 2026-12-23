@@ -233,3 +233,62 @@ jobs:
 
       - name: Test filesystem and CLI behavior
         run: just test-platform
+
+  demo-test:
+    name: Demo / Tests
+    runs-on: ubuntu-24.04
+
+    steps:
+      - *checkout
+      - *devenv
+      - &demo-rust-cache
+        name: Set up Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: demo
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cmd-format: devenv shell -- {0}
+
+      - name: Run tests
+        run: just demo test
+
+  demo-fullstack:
+    name: Demo / Fullstack build
+    runs-on: ubuntu-24.04
+
+    steps:
+      - *checkout
+      - *devenv
+      - *demo-rust-cache
+
+      - name: Bundle the native server and SPA
+        run: just demo build-fullstack
+
+  demo-e2e:
+    name: Demo / E2E
+    runs-on: ubuntu-24.04
+
+    steps:
+      - *checkout
+      - *devenv
+      - *demo-rust-cache
+
+      - name: Start demo
+        run: |
+          devenv up -d demo:serve
+          devenv processes wait
+
+      - name: Run browser tests
+        run: just demo e2e
+
+      - name: Stop demo
+        if: always()
+        run: devenv down
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-e2e
+          path: demo/build/playwright
+          retention-days: 7

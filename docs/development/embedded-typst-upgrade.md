@@ -26,7 +26,7 @@ and note in the upgrade change what changed in:
 
 1. Pin every upstream Typst dependency in `[workspace.dependencies]` and
    `fuzz/Cargo.toml` to `=VERSION`. Update the demo's `typst_assets_version`
-   font tag in the root `justfile`. Refresh the root and demo lockfiles and
+   font tag in `demo/justfile`. Refresh the root and demo lockfiles and
    resolve the separate fuzz workspace (its lockfile is ignored). The gate checks all member and
    nested manifests and requires each upstream Typst crate to resolve once
    at `VERSION` in each lockfile, including the fuzz lock when present.

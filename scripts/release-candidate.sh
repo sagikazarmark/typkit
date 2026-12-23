@@ -46,7 +46,7 @@ fi
 # Fuzz has its own ignored lock. Refresh it even for a pre-bumped checkout.
 cargo update --workspace --manifest-path fuzz/Cargo.toml >&2
 for manifest in demo/Cargo.toml fuzz/Cargo.toml; do
-  cargo tree --manifest-path "$manifest" --locked --depth 0 >/dev/null
+  cargo tree --workspace --manifest-path "$manifest" --locked --depth 0 >/dev/null
 done
 
 cargo metadata --locked --format-version 1 --no-deps |

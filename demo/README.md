@@ -1,6 +1,6 @@
 # Typkit Dioxus demo
 
-[![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/sagikazarmark/typkit/demo.yaml?style=flat-square)](https://github.com/sagikazarmark/typkit/actions/workflows/demo.yaml)
+[![Deploy](https://img.shields.io/github/actions/workflow/status/sagikazarmark/typkit/deploy.yaml?style=flat-square)](https://github.com/sagikazarmark/typkit/actions/workflows/deploy.yaml)
 
 A docs-by-example gallery for
 [`diotypst`](../crates/diotypst/README.md). Every page mounts a real
@@ -18,23 +18,23 @@ serving the static SPA plus the package proxy.
 - `src/examples{.rs,/...}`: focused examples mounted live and quoted with
   `code!`.
 - `src/main.rs`: browser entry point and the native Axum server.
-- `src/worker.rs` / `src/lib.rs`: Cloudflare Worker package proxy entry point.
+- `worker/src/lib.rs`: Cloudflare Worker package proxy entry point.
 - `src/packages.rs`: package policy shared by the native and Worker backends.
 
 ## Build targets
 
-The crate builds for three targets via Cargo features:
+The `demo` crate builds for two targets via Cargo features:
 
 | Feature | What it is |
 | --- | --- |
 | `web` | Wasm SPA client; resolves packages through the same-origin package proxy. |
 | `server` | Native server: serves the SPA, the Server Render Route, and the package proxy. |
-| `worker` | Cloudflare Worker `cdylib`; static assets plus the package proxy route. |
 
-Cloudflare Workers can't run the native package proxy (its downloader does not compile for
-Workers), so the Worker reimplements the one route on the Worker `fetch` API.
-`src/packages.rs` keeps the allowlist and path validation in one place. The server-rendered
-download page needs the `server` flavor; everything else works in both deployments.
+The separate [`demo-worker`](worker/Cargo.toml) crate in this workspace serves
+the SPA and implements the package proxy with the Worker `fetch` API. Both
+backends use `src/packages.rs` for the allowlist and `typst-package-source`
+for path validation. The server-rendered download page needs the `server`
+flavor; everything else works in both deployments.
 
 ## What it covers
 
@@ -62,55 +62,72 @@ PDF and Page Image Archive downloads.
 ## Prerequisites
 
 The root devenv shell supplies stable Rust, the `wasm32-unknown-unknown` target,
-npm, a wasm-capable LLVM Clang, `just` and Wrangler. It selects the Dioxus
-and Worker build tools from `demo/Cargo.lock`. Without devenv, install the equivalent
-tools yourself. Apple Clang cannot compile the `code!` highlighter for
-`wasm32-unknown-unknown`.
+npm, a wasm-capable LLVM Clang, `just` and Playwright's Chromium. It selects
+the Dioxus and Worker build tools from `demo/Cargo.lock`. The demo recipes
+install `cf`, Wrangler and the frontend tools from `demo/package-lock.json`.
 
 ## Run locally
 
 From the repository root, in the devenv shell:
 
 ```sh
-just demo-fonts  # once, and after Typst upgrades
-just demo-css    # compile build/style.css
-cd demo
-dx serve --fullstack \
-  @client --platform web --no-default-features --features web \
-  @server --platform server --no-default-features --features server
+devenv up demo:serve
 ```
 
-`build/style.css` and `public/fonts/` are generated and git-ignored. `just demo-fonts`
-fetches the standard fonts from the pinned `typst-assets` tag; npm compiles Tailwind +
-daisyUI. Run both before the first `dx serve`. Rerun `npm run build` after editing RSX
-classes, or keep `npm run watch` running in another terminal.
+[The demo module](_devenv.nix) fetches fonts from the pinned `typst-assets`
+tag, builds Tailwind CSS and daisyUI, and starts the stylesheet watcher and
+fullstack Dioxus server. The server uses the first free port starting at 8080.
+`build/style.css` and `public/fonts/` are generated and git-ignored.
+
+With the equivalent tools installed manually, run `just build-assets` in
+`demo/`, then `just watch-assets` and `just serve` in separate terminals.
 
 To run only the browser SPA, use `dx serve --platform web --no-default-features --features web`.
 The package proxy and server download routes are unavailable in that mode.
 
 ## Build and deploy
 
-Run the `just` recipes from the repository root.
+From the repository root, `just demo` lists the demo recipes. Inside `demo/`,
+omit the `demo` prefix.
 
 ```sh
-just demo-build            # the Worker bundle: dist/public (the SPA) and dist/worker
-just demo-build-fullstack  # release build of the native fullstack app (not deployed)
+just demo test             # shared policy and native server tests
+just demo build            # Worker and SPA in demo/.cloudflare/output/v1
+just demo build-fullstack  # native server and SPA in demo/target/fullstack
 ```
 
-To run the built Worker locally, run `wrangler dev` from `demo/`. To deploy it, with
-`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in the environment:
+For the browser checks, start the demo in the background. Playwright waits for
+the Dioxus build to finish, then checks font loading, HTML rendering and a
+server PDF download. Failure reports go to `demo/build/playwright`.
 
 ```sh
-just demo-deploy
+devenv up -d demo:serve
+devenv processes wait
+devenv shell -- just demo e2e
+devenv down
 ```
 
-[Demo CI](../.github/workflows/demo.yaml) tests and builds both variants on pull
-requests and pushes to `main`. Separate jobs deploy the web app and Worker from
-the run's `demo-bundle` artifact, which is available for seven days.
+To run the Worker locally, use `just prepare-cloudflare` then `npm exec -- cf dev`
+in `demo/`. For manual deployment, configure Cloudflare authentication and set
+`CLOUDFLARE_ACCOUNT_ID` in the root `.env` (see [`.env.dist`](../.env.dist)).
+From `demo/`, deploy the output of `just build` or build a named preview:
 
-- Pushes to `main` deploy to [typst-demo.dioxus.cc](https://typst-demo.dioxus.cc/).
-- Same-repository PRs upload a preview and update a PR comment with the commit URL
-  and the stable `pr-<number>` alias. Fork and Dependabot PRs only run checks.
+```sh
+npm exec -- cf deploy --prebuilt
+npm exec -- cf previews deploy --preview-name my-preview
+```
+
+[CI](../.github/workflows/ci.yaml) runs the native tests, fullstack build and
+browser checks. [Deploy](../.github/workflows/deploy.yaml) builds the Worker
+and SPA without credentials on every pull request and push to `main`.
+The `demo-bundle` artifact contains the Cloudflare build output for that
+event (production or preview) and is retained for seven days.
+
+- Pushes to `main` deploy to the `production` environment at
+  [typst-demo.dioxus.cc](https://typst-demo.dioxus.cc/).
+- Same-repository PRs opened by a person deploy to the `preview` environment.
+  The action updates a PR comment with the commit URL and the stable
+  `pr-<number>` URL. Fork and bot PRs only run checks and builds.
 
 The deploy jobs exchange GitHub OIDC tokens for short-lived Cloudflare credentials.
 The Cloudflare STS broker must authorize `sagikazarmark/typkit:ci.deploy` for
@@ -124,10 +141,10 @@ cd demo
 cargo test --locked
 # Support helpers (native).
 cargo test --locked --features server
-# Wasm SPA client (needs build/style.css, see above).
+# Wasm SPA client (run `just build-assets` first).
 cargo check --locked --no-default-features --features web --target wasm32-unknown-unknown
 # Native fullstack server.
 cargo check --locked --no-default-features --features server
 # Cloudflare Worker.
-cargo check --locked --no-default-features --features worker --target wasm32-unknown-unknown
+cargo check --locked -p demo-worker --target wasm32-unknown-unknown
 ```

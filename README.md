@@ -97,7 +97,8 @@ just test-platform
 just test-cli-parity  # x86_64 Linux only
 ```
 
-`just ci` checks the workspace and both demo builds. See [Contributing](CONTRIBUTING.md)
+`just ci` checks the workspace, both demo builds and the browser flows.
+Use `devenv up demo:serve` to run the demo. See [Contributing](CONTRIBUTING.md)
 for targeted checks and [Releasing Typkit](docs/development/releasing.md) for
 the shared crate and CLI release process. Report bugs and suggest features in
 [GitHub Issues](https://github.com/sagikazarmark/typkit/issues).

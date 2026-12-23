@@ -10,8 +10,7 @@
 //!
 //! The native server serves the static SPA bundle plus the Typst API surface:
 //! the Server Render Route, the demo download route, and the package proxy.
-//! The Cloudflare Worker backend is a separate `cdylib` (see `lib.rs` /
-//! `worker.rs`) serving the same SPA with the package proxy only.
+//! The `demo-worker` crate serves the same SPA with the package proxy only.
 
 mod packages;
 #[cfg(any(feature = "web", feature = "server"))]
@@ -137,9 +136,7 @@ async fn main() {
     }
 }
 
-// The Worker build (`--no-default-features --features worker`) compiles the
-// `cdylib` in `lib.rs`; the binary is an empty stub so `cargo` still has a
-// `main` to check.
+// The featureless build tests the shared package policy without a UI.
 #[cfg(not(any(
     all(feature = "web", target_arch = "wasm32"),
     all(feature = "server", not(target_arch = "wasm32"))
