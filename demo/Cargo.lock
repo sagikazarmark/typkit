@@ -1035,7 +1035,7 @@ dependencies = [
 
 [[package]]
 name = "diotypst"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "axum",
  "dioxus",
@@ -5393,7 +5393,7 @@ dependencies = [
 
 [[package]]
 name = "typst-embed"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "serde",
  "thiserror 2.0.18",
@@ -5613,7 +5613,7 @@ dependencies = [
 
 [[package]]
 name = "typst-pack"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "ecow",
  "serde",
@@ -5633,7 +5633,7 @@ dependencies = [
 
 [[package]]
 name = "typst-package-source"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "env_proxy",
  "flate2",
@@ -5726,7 +5726,7 @@ dependencies = [
 
 [[package]]
 name = "typst-session"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "comemo",
  "gloo-timers 0.4.1",
