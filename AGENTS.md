@@ -17,6 +17,8 @@ decisions for the area you change.
 - Evaluate the CLI release matrix with `devenv eval outputs.release`.
   [Publication](docs/development/releasing.md), deployment and preview uploads
   are separate maintainer actions, outside normal checks.
+- Name every GitHub Actions step. Separate steps with a blank line except
+  between consecutive YAML aliases (e.g. `- *checkout` and `- *devenv`).
 
 ## Issues
 

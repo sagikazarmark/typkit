@@ -149,6 +149,7 @@ jobs:
     steps:
       - *checkout
       - *devenv
+
       - name: Set up Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -175,6 +176,7 @@ jobs:
     steps:
       - *checkout
       - *devenv
+
       - name: Set up Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -229,6 +231,7 @@ jobs:
     steps:
       - *checkout
       - *devenv
+
       - &demo-rust-cache
         name: Set up Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
