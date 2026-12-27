@@ -10,7 +10,7 @@ dispatch. [Historical tags](#one-time-history-import) can run older workflows.
 - Use `main` as the default branch. Confirm CI and Deploy pass on the reviewed
   revision, including native platform jobs and the official CLI comparison.
   Configure branch and tag rules for the release bot: a real bump needs a
-  fast-forward, tagging needs contents write, and dispatching dist needs
+  fast-forward, tagging needs contents write, and dispatching Release needs
   actions write. A pre-bumped release needs no branch write.
 - Configure the GitHub environment **`crates`** with required reviewers and
   access restricted to `main`. Protect release tags against changes.
@@ -55,8 +55,8 @@ For the first, already versioned candidate:
 git rev-parse HEAD
 just ci
 just test-platform test-cli-parity  # x86_64 Linux
-bash scripts/dist-workflow.sh --check
-dist plan --tag v0.10.0
+devenv eval outputs.release
+devenv build --cores 3 outputs.release.x86_64-unknown-linux-gnu
 bash scripts/release-crates.sh dry-run 0.10.0 > ../verified-0.10.0.json
 ```
 
@@ -74,8 +74,8 @@ with verification and records all six SHA-256 digests from Cargo's
 An existing upload requires the [original verification record](#recovery).
 
 Before irreversible uploads, run **Release** with `tag=dry-run` on the
-reviewed `main` SHA. Require five real platform builds, global assets and
-the packaged checks. A PR plan alone does not exercise those jobs.
+reviewed `main` SHA. Require five real platform builds, the `release-assets`
+artifact and the packaged checks.
 
 For a future bump, rehearse `bash scripts/release-candidate.sh patch` in a
 disposable clone with tags. It edits files. Review and commit the proposed
@@ -95,8 +95,8 @@ explicit version.
    reconciles the nested workspaces and commits only `Cargo.toml`,
    `Cargo.lock` and `demo/Cargo.lock`. The fuzz lock is ignored. A matching
    version reuses the commit. The read-only verification job checks out that
-   SHA, checks locks, runs `just test` (including the engine gate), verifies
-   generated CI, plans dist and dry-runs publication.
+   SHA, checks locks, runs `just test` (including the engine gate), evaluates
+   the Nix release builds and dry-runs publication.
 3. Save the JSON from **Verify release commit** with the run ID. Before
    approving `crates`, compare its SHA, version and six digests to the local
    dry run at that exact commit. Recheck the tree and locks, especially after
@@ -109,12 +109,10 @@ explicit version.
 4. After verifying all six registry archives, automation creates or confirms
    the annotated tag at the candidate SHA with the verified JSON in its
    message body and dispatches
-   [Release](../../.github/workflows/release.yml) on that tag. Before hosting,
-   [the packaged CLI gate](../../.github/workflows/verify-embedded-typst.yml)
-   reads that record from the tag, verifies the registry archives again,
-   checks the Windows ZIP checksum and both license texts, and verifies the
-   Linux archive checksum, executable version and differential tests against
-   the pinned official Typst binary.
+   [Release](../../.github/workflows/release.yml) on that tag. Release
+   reads the record from the tag and verifies the registry archives again.
+   It checks the CLI archives, runs the installer and compares the installed
+   Linux binary against the pinned official Typst binary before hosting.
 5. Confirm the tag peels to the recorded SHA. Check all six crates.io pages,
    five library docs.rs builds, GitHub assets and checksums. Test the
    [installer](../guides/cli.md#install), `typst-pack --version` and
@@ -154,7 +152,7 @@ the old repositories requires separate owner confirmation.
   its JSON body (`git for-each-ref --format='%(body)' refs/tags/v0.10.0`).
   Check pending runs, releases **including drafts** and existing assets with
   maintainer access. `gh release create` is not an upsert. If a release exists,
-  compare its state, files and checksums with the successful build manifest.
+  compare its state, files and checksums with the verified `release-assets` artifact.
   Leave a complete public release alone. Stop for owner reconciliation of a
   draft or incomplete release; do not blindly delete or replace assets.
   Only if no release or active run exists, retry just
@@ -162,17 +160,27 @@ the old repositories requires separate owner confirmation.
   must match the verified tag. A retry uses the tagged workflow, not fixes
   on `main`. Do not repeat publication.
 
-## Maintaining dist
+## CLI distribution
 
-[dist-workspace.toml](../../dist-workspace.toml) pins dist 0.32.0 and action
-commits. Only `typst-pack-cli` ships: `aarch64-apple-darwin`,
-`aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu`,
-`x86_64-unknown-linux-musl` and `x86_64-pc-windows-msvc`, checksums and the
-`typst-pack-cli-installer.sh` shell installer targeting `CARGO_HOME`.
+[CI](../../.github/workflows/ci.yaml) and Release call the same read-only
+[artifact workflow](../../.github/workflows/release-artifacts.yaml).
+Every pull request and push to `main` builds all five CLI archives and runs
+the official Typst comparison against the installed Linux CLI. Download the
+verified `release-assets` artifact from the run for seven days. Release
+rebuilds at the selected ref and publishes only from a verified tag.
 
-Change the config or [workflow patch](../../scripts/dist-workflow.patch),
-run `bash scripts/dist-workflow.sh`, then `bash scripts/dist-workflow.sh --check`.
-Review the generated diff, especially tag validation, read-only build jobs
-and host prerequisites. The script compares the entire patched output in
-place of dist's stock CI check. Keep Dependabot's generated-file exclusion
-aligned with `release.yml`.
+[nix/release.nix](../../nix/release.nix) defines the targets and archive
+contents. [devenv.yaml](../../devenv.yaml) selects the released builders;
+`devenv.lock` pins the inputs, including `devenv-extras`. Each Linux runner
+builds one target with `portable-rust.nix`, which checks the resulting
+binary's architecture, runtime libraries and ABI. The Windows build uses
+`xwin --accept-license` for the [Microsoft SDK and CRT](https://go.microsoft.com/fwlink/?LinkId=2086102).
+Keep `xwin-downloads-*` and `xwin-sdk-*` out of shared caches.
+
+`mkReleaseArtifacts` produces flat `.tar.gz` archives for Linux and macOS
+and checksums for those and the Windows ZIP. Each contains the CLI, both
+licenses and its README. [release-assets.sh](../../scripts/release-assets.sh)
+checks those files, embeds the Unix archive hashes in the installer, adds
+`source.tar.gz` from the exact commit and writes `sha256.sum`. The only
+job with write access downloads the verified files and creates the GitHub
+release. `tag=dry-run` skips registry checks and that final job.

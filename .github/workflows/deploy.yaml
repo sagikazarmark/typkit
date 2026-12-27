@@ -41,13 +41,6 @@ jobs:
         with:
           devenv-version: "2.4.0"
 
-      - name: Set up Rust cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: demo
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          cmd-format: devenv shell -- {0}
-
       - name: Build Cloudflare output
         run: |
           just demo build

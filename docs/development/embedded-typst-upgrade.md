@@ -73,5 +73,5 @@ cargo test --locked -p typst-pack-cli --all-features --test official_typst_cli
 
 Finish with `just ci` and `just test-cli-parity` (x86_64 Linux).
 [Cut release](releasing.md) runs the pin gate before registry publication.
-After tagging, dist checks the packaged Linux binary against the pinned
+After tagging, the Release workflow checks the installed Linux binary against the pinned
 official CLI in the workspace tests before hosting the GitHub release.

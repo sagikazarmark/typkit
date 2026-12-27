@@ -18,7 +18,8 @@ cargo run --locked -p typst-pack-cli --bin typst-pack -- --help
 ```
 
 The shell provides stable Rust, WASM and Windows GNU cross tools, OpenSSL,
-Just, demo tooling and the pinned `dist`. The public workspace uses edition
+Just and demo tooling. `devenv eval outputs.release` lists the portable
+[CLI release builds](docs/development/releasing.md#cli-distribution). The public workspace uses edition
 2024 and supports Rust 1.92+. `demo/` and `fuzz/` are separate unpublished
 workspaces. Commit intentional changes to the root and demo Cargo locks and
 the demo npm lock; the fuzz lock is local. Use `--locked` for routine builds.

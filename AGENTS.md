@@ -14,7 +14,7 @@ decisions for the area you change.
   [format](docs/reference/pack-format.md), [library contract](docs/reference/library-contract.md)
   and [CLI parity inventory](docs/reference/cli-parity.md). Follow the
   [engine procedure](docs/development/embedded-typst-upgrade.md) for pins and cache revisions.
-- Regenerate `release.yml` through `bash scripts/dist-workflow.sh`.
+- Evaluate the CLI release matrix with `devenv eval outputs.release`.
   [Publication](docs/development/releasing.md), deployment and preview uploads
   are separate maintainer actions, outside normal checks.
 

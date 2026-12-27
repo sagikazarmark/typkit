@@ -101,6 +101,11 @@ web-sys = { version = "0.3", features = ["Location"], optional = true }
 inherits = "dev"
 debug = false
 
+# Keep opt-level "z" instead of dx's default "s" and bound link memory.
+[profile.wasm-release]
+inherits = "release"
+lto = "thin"
+
 [profile.release]
 opt-level = "z"
 debug = false

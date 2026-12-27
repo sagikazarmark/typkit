@@ -133,9 +133,6 @@ jobs:
       - name: Package
         run: just package
 
-      - name: Check generated release workflow
-        run: bash scripts/dist-workflow.sh --check
-
       - name: Check archive recovery
         run: bash scripts/check-release-recovery.sh
 
@@ -162,18 +159,9 @@ jobs:
       - name: Test
         run: just test-${{ matrix.suite }}
 
-  test-cli-parity:
-    name: Test (CLI parity)
-    # The official Typst oracle is pinned for x86_64 Linux.
-    runs-on: ubuntu-24.04
-
-    steps:
-      - *checkout
-      - *devenv
-      - *rust-cache
-
-      - name: Compare with the official Typst CLI
-        run: just test-cli-parity
+  release-artifacts:
+    name: CLI release artifacts
+    uses: ./.github/workflows/release-artifacts.yaml
 
   cross:
     name: Cross-target (${{ matrix.recipe }})
@@ -259,7 +247,6 @@ jobs:
     steps:
       - *checkout
       - *devenv
-      - *demo-rust-cache
 
       - name: Bundle the native server and SPA
         run: just demo build-fullstack
