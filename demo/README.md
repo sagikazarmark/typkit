@@ -138,7 +138,7 @@ event (production or preview) and is retained for seven days.
   `pr-<number>` URL. Fork and bot PRs only run checks and builds.
 
 The deploy jobs exchange GitHub OIDC tokens for short-lived Cloudflare credentials.
-The Cloudflare STS broker must authorize `sagikazarmark/typkit:worker.deploy` for
+The Cloudflare STS broker must authorize `worker.deploy` for
 the `diotypst-demo` Worker.
 
 ## Verify
