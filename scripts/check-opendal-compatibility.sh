@@ -57,12 +57,6 @@ EOF
 # the workspace lock. Behavioral tests use Cargo's dev/test feature-unified
 # superset; this consumer is the isolated normal/build graph evidence.
 cargo check --manifest-path "$audit/enabled/Cargo.toml"
-cargo tree --locked \
-  --manifest-path "$audit/enabled/Cargo.toml" \
-  --edges normal,build \
-  --prefix none \
-  --format '[{p}] features=[{f}]' \
-  >"$audit/enabled/normal-build-tree.txt"
 cargo metadata --locked \
   --manifest-path "$audit/enabled/Cargo.toml" \
   --format-version 1 \
@@ -155,29 +149,24 @@ jq -e '
   exit 1
 }
 
+# Metadata unifies features across targets, including js-sys's Emscripten-only
+# Tokio runtime. Check the normal/build graph for the target we just compiled.
+cargo tree --locked \
+  --manifest-path "$audit/enabled/Cargo.toml" \
+  --edges normal,build \
+  --prefix none \
+  --format '{p} {f}' |
+  awk '$1 == "tokio" { print $3 }' | tr ',' '\n' >"$audit/tokio-features"
+
 for feature in macros io-util; do
-  jq -e --arg feature "$feature" '
-    .packages[] as $package
-    | select($package.name == "tokio")
-    | .resolve.nodes[]
-    | select(.id == $package.id)
-    | .features
-    | index($feature) != null
-  ' "$metadata" >/dev/null || {
+  grep -Fxq "$feature" "$audit/tokio-features" || {
     printf 'required Tokio feature missing: %s\n' "$feature" >&2
     exit 1
   }
 done
 
 for feature in rt rt-multi-thread; do
-  if jq -e --arg feature "$feature" '
-    .packages[] as $package
-    | select($package.name == "tokio")
-    | .resolve.nodes[]
-    | select(.id == $package.id)
-    | .features
-    | index($feature) != null
-  ' "$metadata" >/dev/null; then
+  if grep -Fxq "$feature" "$audit/tokio-features"; then
     printf 'Tokio executor feature enabled: %s\n' "$feature" >&2
     exit 1
   fi
@@ -217,6 +206,7 @@ if cargo check --locked --manifest-path "$audit/disabled/Cargo.toml" \
   exit 1
 fi
 disabled_error=$(<"$audit/disabled/check.stderr")
+# shellcheck disable=SC2016 # Rust diagnostics contain literal backticks.
 if [[ $disabled_error != *'unresolved import `typst_pack::opendal`'* \
   && $disabled_error != *'could not find `opendal` in `typst_pack`'* ]]; then
   printf 'featureless consumer failed for an unexpected reason:\n%s\n' "$disabled_error" >&2
