@@ -14,7 +14,17 @@ Download a prebuilt binary from the
 [latest Typkit release](https://github.com/sagikazarmark/typkit/releases/latest).
 For the shell installer, download
 [`typst-pack-cli-installer.sh`](https://github.com/sagikazarmark/typkit/releases/latest/download/typst-pack-cli-installer.sh)
-and run `sh typst-pack-cli-installer.sh`. Alternatively, build from crates.io:
+and run `sh typst-pack-cli-installer.sh` on Linux or Apple Silicon macOS.
+It checks the archive's SHA-256 and installs `typst-pack` into
+`${CARGO_HOME:-$HOME/.cargo}/bin`.
+
+For direct downloads, Linux and macOS now use
+`typst-pack_<version>_<target>.tar.gz` (version without `v`), with the
+executable at the archive root. Older releases through 0.11.0 use
+`typst-pack-cli-<target>.tar.xz` with a top-level directory. On Windows,
+extract `typst-pack-cli-x86_64-pc-windows-msvc.zip`.
+
+Alternatively, build from crates.io:
 
 ```console
 cargo install typst-pack-cli --locked

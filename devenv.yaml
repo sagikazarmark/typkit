@@ -9,11 +9,34 @@ inputs:
         follows: nixpkgs
   extras:
     url: github:sagikazarmark/devenv-extras
+    inputs:
+      nixpkgs:
+        follows: nixpkgs
     overlays:
-      - default
-  # Resolve the versions pinned by dist-workspace.toml and demo/Cargo.lock.
+      - release
+  portable-rust:
+    url: github:sagikazarmark/portable-rust.nix/v0.2.0
+    inputs:
+      nixpkgs:
+        follows: nixpkgs
+      rust-overlay:
+        follows: rust-overlay
+  dioxus:
+    url: github:sagikazarmark/dioxus.nix/v0.1.0
+    inputs:
+      nixpkgs:
+        follows: nixpkgs
+      rust-overlay:
+        follows: rust-overlay
+      portable-rust:
+        follows: portable-rust
+  workers:
+    url: github:sagikazarmark/workers.nix/v0.2.0
+    inputs:
+      nixpkgs:
+        follows: nixpkgs
+      dioxus:
+        follows: dioxus
+  # Resolve the versions pinned by demo/Cargo.lock and demo/package-lock.json.
   nixpkgs-multiverse:
     url: github:fzakaria/nixpkgs-multiverse
-
-imports:
-  - extras/modules

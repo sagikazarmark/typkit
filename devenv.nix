@@ -5,7 +5,10 @@ let
   mingw = pkgs.pkgsCross.mingwW64.stdenv.cc;
 in
 {
-  imports = [ ./demo/_devenv.nix ];
+  imports = [
+    ./demo/_devenv.nix
+    ./nix/release.nix
+  ];
 
   dotenv.enable = true;
 
@@ -13,7 +16,7 @@ in
   # code without a Windows runner. psm assembles per-architecture sources and
   # stacker compiles windows.c, so both need a Windows-targeting C toolchain
   # even though checking never links. The crate gates no code on target_env,
-  # so this reaches the same source the msvc release build compiles.
+  # so this reaches the same source the MSVC release build compiles.
   #
   # The toolchain is referenced by path rather than listed in `packages`: its
   # setup hook would export CC/AR for every target and break host builds.
@@ -28,6 +31,7 @@ in
     gnutar
     gzip
     xz
+    unzip
 
     # Native system-downloader support.
     pkg-config
@@ -42,10 +46,7 @@ in
   languages.rust = {
     enable = true;
     channel = "stable";
-    targets = [ "wasm32-unknown-unknown" "x86_64-pc-windows-gnu" ];
+    targets = [ "x86_64-pc-windows-gnu" ];
     lld.enable = true;
-
-    # At the version dist-workspace.toml pins (devenv-extras).
-    dist.enable = true;
   };
 }

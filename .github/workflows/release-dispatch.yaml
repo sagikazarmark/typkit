@@ -114,10 +114,8 @@ jobs:
       - name: Test workspace and embedded engine
         run: just test
 
-      - name: Check distribution plan
-        run: |
-          bash scripts/dist-workflow.sh --check
-          dist plan --tag "v$VERSION"
+      - name: Evaluate CLI release builds
+        run: devenv eval outputs.release
 
       - name: Verify all six packages and record their SHA-256 checksums
         id: packages
@@ -160,13 +158,13 @@ jobs:
         run: bash scripts/release-crates.sh check "$VERSION"
 
   release:
-    name: Tag and dispatch dist
+    name: Tag and dispatch CLI release
     needs: [candidate, verify, publish]
     runs-on: ubuntu-24.04
 
     permissions:
       contents: write # Create the shared tag.
-      actions: write # Dispatch the generated workflow at that tag.
+      actions: write # Dispatch the release workflow at that tag.
 
     defaults:
       run:
@@ -200,5 +198,5 @@ jobs:
           test "$(git cat-file -t "refs/tags/$TAG")" = tag
           test "$(git for-each-ref --format='%(body)' "refs/tags/$TAG")" = "$RELEASE_CHECKSUMS"
 
-      - name: Dispatch dist at the verified tag
+      - name: Dispatch CLI release at the verified tag
         run: gh workflow run release.yml --ref "$TAG" -f tag="$TAG"

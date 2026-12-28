@@ -1,10 +1,22 @@
-{ config, pkgs, ... }:
+{
+  config,
+  inputs,
+  pkgs,
+  ...
+}:
 
 let
   cwd = "${config.git.root}/demo";
   port = toString config.processes."demo:serve".ports.http.value;
 in
 {
+  imports = [
+    ./build.nix
+    "${inputs.extras}/modules/integrations/browsers.nix"
+    inputs.dioxus.devenvModules.default
+    inputs.workers.devenvModules.default
+  ];
+
   env = {
     # arborium builds C sources for the browser target.
     CC_wasm32_unknown_unknown = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
@@ -16,17 +28,22 @@ in
   browsers.playwright = {
     enable = true;
     packageLock = ./package-lock.json;
-    browsers = [ "chromium" "chromium-headless-shell" "ffmpeg" ];
+    browsers = [
+      "chromium"
+      "chromium-headless-shell"
+      "ffmpeg"
+    ];
   };
 
   # The root workspace has its own wasm-bindgen resolution.
   dioxus = {
     enable = true;
-    cargoLock = ./Cargo.lock;
+    web.enable = true;
+    lockFile = ./Cargo.lock;
   };
-  worker-build = {
+  workers = {
     enable = true;
-    cargoLock = ./Cargo.lock;
+    lockFile = ./Cargo.lock;
   };
 
   languages.javascript = {

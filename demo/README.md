@@ -96,6 +96,14 @@ just demo build            # Worker and SPA in demo/.cloudflare/output/v1
 just demo build-fullstack  # native server and SPA in demo/target/fullstack
 ```
 
+The two release builds use [devenv outputs](build.nix). To build just the
+deployment trees, run `devenv build outputs.demo.cloudflare` or
+`devenv build outputs.demo.fullstack` from the repository root.
+`dioxus.nix` bundles the application with CSS built from the npm lock and
+fonts from the vendored `typst-assets` crate. `workers.nix` builds the
+proxy and assembles `worker/` and `public/`. Wrangler's `just bundle`
+stages that tree in `demo/dist` for `cf` to package for production or preview.
+
 For the browser checks, start the demo in the background. Playwright waits for
 the Dioxus build to finish, then checks font loading, HTML rendering and a
 server PDF download. Failure reports go to `demo/build/playwright`.
@@ -130,7 +138,7 @@ event (production or preview) and is retained for seven days.
   `pr-<number>` URL. Fork and bot PRs only run checks and builds.
 
 The deploy jobs exchange GitHub OIDC tokens for short-lived Cloudflare credentials.
-The Cloudflare STS broker must authorize `sagikazarmark/typkit:ci.deploy` for
+The Cloudflare STS broker must authorize `worker.deploy` for
 the `diotypst-demo` Worker.
 
 ## Verify
