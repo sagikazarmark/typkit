@@ -33,18 +33,3 @@ Start with the [crate chooser and quick starts](../README.md) or
   errors.
 - [CLI parity inventory](reference/cli-parity.md): how the CLI follows and
   differs from `typst compile`.
-
-## Development
-
-- [Contributing](../CONTRIBUTING.md) and [releasing Typkit](development/releasing.md).
-- [Embedded Typst upgrade procedure](development/embedded-typst-upgrade.md):
-  moving to a new Typst release.
-- [Workspace boundaries and releases](adr/0022-typkit-workspace.md).
-- Pack decisions: [model and identity](adr/0018-pack-model-identity-and-format.md),
-  [discovery](adr/0019-create-packs-by-discovery-compile.md),
-  [CLI and adapters](adr/0020-library-cli-and-adapters.md),
-  [API conventions and process](adr/0021-api-errors-limits-and-process.md).
-- [Domain glossary](../CONTEXT.md): the terms used across the code and docs.
-- [Research notes](research/): historical investigations, not current
-  guidance.
-- [Agent instructions](../AGENTS.md): how coding agents work in this repository.

@@ -1,0 +1,76 @@
+name: Artifacts
+
+on:
+  workflow_call:
+    inputs:
+      release_sha:
+        type: string
+    secrets:
+      CACHIX_AUTH_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  cli:
+    name: CLI (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    environment:
+      # The Windows SDK and CRT must not be uploaded to a shared cache.
+      name: ${{ matrix.target != 'x86_64-pc-windows-msvc' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release_sha) && 'cachix-ci' || '' }}
+      deployment: false
+
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - aarch64-apple-darwin
+          - aarch64-unknown-linux-gnu
+          - x86_64-unknown-linux-gnu
+          - x86_64-unknown-linux-musl
+          - x86_64-pc-windows-msvc
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up devenv
+        uses: sagikazarmark/setup-devenv@e37feb35a23781b60257c52d6ecdffb1dfbd3247 # v0.5.0
+        with:
+          build-shell: "false"
+          cachix-cache: ${{ vars.CACHIX_CI_CACHE }}
+          cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          cachix-skip-push: ${{ matrix.target == 'x86_64-pc-windows-msvc' || !secrets.CACHIX_AUTH_TOKEN }}
+
+      - name: Build
+        id: build
+        shell: bash
+        env:
+          ATTR: outputs.release.targets.${{ matrix.target }}
+        run: |
+          out=$(devenv build --no-tui --cores 3 "$ATTR" | jq -er --arg attr "$ATTR" '.[$attr]')
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+
+      - name: Compare packaged CLI with the pinned official Typst
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        shell: devenv shell -- bash -eo pipefail {0}
+        env:
+          ARCHIVES: ${{ steps.build.outputs.path }}
+          CARGO_BUILD_JOBS: "3"
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: |
+          tar -xzf "$ARCHIVES"/*.tar.gz -C "$RUNNER_TEMP" typst-pack
+          TYPST_PACK_TEST_BINARY="$RUNNER_TEMP/typst-pack" just test-cli-parity
+
+      - name: Upload archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-${{ matrix.target }}
+          path: ${{ steps.build.outputs.path }}/*.tar.gz
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error

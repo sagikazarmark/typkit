@@ -4,6 +4,28 @@ set ignore-comments
 
 typst_assets_version := "0.15.1"
 
+# Run the demo checks.
+ci: fmt audit deny clippy test build e2e-production build-fullstack e2e-fullstack
+
+# Check formatting.
+fmt:
+    cargo fmt --all --check
+
+# Audit the demo lockfile with the root .cargo/audit.toml policy.
+[working-directory("..")]
+audit:
+    cargo audit --file demo/Cargo.lock
+
+# Check the demo dependency policy.
+deny:
+    cargo deny --workspace --all-features --locked --config ../deny.toml check
+
+# Lint the browser app, native server and Worker.
+clippy: build-assets
+    cargo clippy --locked --target wasm32-unknown-unknown --features web -- -D warnings
+    cargo clippy --locked --features server -- -D warnings
+    cargo clippy --locked -p demo-worker --target wasm32-unknown-unknown -- -D warnings
+
 [private]
 install:
     npm ci --ignore-scripts
@@ -42,10 +64,8 @@ serve *args:
         @client --platform web --no-default-features --features web \
         @server --platform server --no-default-features --features server
 
-# Install the Cloudflare CLI and prepare for its custom build.
-prepare-cloudflare: install
-    # Wrangler checks the assets directory before invoking its custom build.
-    mkdir -p dist/public
+# Install the Cloudflare CLI and stage the Worker and SPA before authentication.
+prepare-cloudflare: install bundle
 
 # Package the Worker and SPA in .cloudflare/output/v1.
 build: prepare-cloudflare
@@ -60,21 +80,18 @@ stage output:
     #!/usr/bin/env bash
     set -euo pipefail
     case {{quote(output)}} in
-        cloudflare) dest=dist ;;
+        web) dest=dist ;;
         fullstack) dest=target/fullstack ;;
         *) exit 1 ;;
     esac
-    attr=outputs.demo.{{quote(output)}}
-    out=$(cd .. && devenv build --no-tui --cores 3 --max-jobs 1 "$attr" | jq -er --arg attr "$attr" '.[$attr]')
+    out=$(nix build --no-link --print-out-paths --cores 3 --max-jobs 1 ../#{{quote(output)}})
     rm -rf "$dest"
     mkdir -p "$dest"
     cp -R "$out/." "$dest/"
     chmod -R u+w "$dest"
 
-# Wrangler calls this from cf build, cf deploy and cf previews deploy.
-bundle: (stage "cloudflare")
-    @large=$(find dist/public -type f -size +26214400c -print -quit); \
-        if [ -n "$large" ]; then echo "Cloudflare asset exceeds 25 MiB: $large" >&2; exit 1; fi
+# Bundle the production WebAssembly app and package proxy.
+bundle: (stage "web")
 
 # Build the native fullstack demo in target/fullstack.
 build-fullstack: (stage "fullstack")
@@ -82,7 +99,7 @@ build-fullstack: (stage "fullstack")
     test -s target/fullstack/public/index.html
 
 # Run the shared package policy and native server tests.
-test:
+test: build-assets
     cargo test --locked
     cargo test --locked --features server
 
@@ -90,3 +107,19 @@ test:
 [positional-arguments]
 e2e *args:
     npm exec -- playwright test "$@"
+
+# Capture the editor for the documentation at mobile, tablet and desktop sizes.
+[positional-arguments]
+screenshots *args:
+    npm exec -- playwright test --config playwright.screenshots.config.ts "$@"
+
+# Exercise the release bundle from `just demo build`.
+[positional-arguments]
+e2e-production *args:
+    test -s dist/public/index.html
+    DEMO_PRODUCTION=1 npm exec -- playwright test "$@"
+
+# Exercise the native server's download route with the fullstack bundle.
+[positional-arguments]
+e2e-fullstack *args:
+    DEMO_PRODUCTION=1 DEMO_FULLSTACK=1 npm exec -- playwright test "$@"

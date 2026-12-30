@@ -2,21 +2,23 @@
 
 [![crates.io](https://img.shields.io/crates/v/diotypst?style=flat-square)](https://crates.io/crates/diotypst)
 [![docs.rs](https://img.shields.io/docsrs/diotypst?style=flat-square)](https://docs.rs/diotypst)
+[![Rust version](https://img.shields.io/crates/msrv/diotypst?style=flat-square)](https://crates.io/crates/diotypst)
 
-**Typst integration primitives for Dioxus apps.**
+**Render Typst documents, previews and downloads in Dioxus apps.**
 
-Rendering is explicit end to end: a reusable Render Environment supplies Package Bundles, Font Set, render date, and System Inputs; combining it with a Typst Project produces a Complete Project World consumed by the rendering layer. Nothing reads the host filesystem or fetches packages implicitly.
+Part of [Typkit](https://github.com/sagikazarmark/typkit).
 
-## Install
+Supply fonts, packages, a render date and inputs once, then reuse the
+environment across documents. By default the renderer reads only the
+resources you provide.
 
-```toml
-[dependencies]
-diotypst = { version = "0.11", features = ["bundled-fonts", "pdf"] }
+## Quick start
+
+```bash
+cargo add diotypst --features bundled-fonts,pdf
 ```
 
-## Quick Start
-
-The smallest complete flow is: create a Typst Project, render it inside an explicit Render Environment, and use the Render Artifact.
+In `main`, render a project with Typst's standard fonts and check the PDF signature:
 
 ```rust
 # #[cfg(all(feature = "bundled-fonts", feature = "pdf"))]
@@ -27,55 +29,54 @@ let project = Project::from_source("= Title\n\nHello from Typst.");
 let environment = RenderEnvironment::builder()
     .build()
     .expect("render environment should be valid");
-
 let pdf = render_pdf(&project, &environment).expect("PDF render should succeed");
-
 assert!(pdf.bytes().starts_with(b"%PDF-"));
 # }
 ```
 
-## Feature Flags
+Run `cargo run` to verify the generated PDF. You can supply your own
+`FontSet` instead of enabling `bundled-fonts`.
 
-- `pdf`, `page-images`, `html`: opt-in Render Capabilities, forwarded to typst-embed; see
-  its feature docs.
-- `bundled-fonts`: include Typst's standard text, math, and monospace fonts. Omit it
-  when the application provides an explicit `FontSet` at runtime.
-- `dioxus` (default): the Dioxus-facing render API: Render Sessions, the `Typst`
-  component, and `TypstProvider`. Turn it off with `default-features = false` for
-  server-only or non-Dioxus builds.
-- `live`: enables `dioxus` and `typst-session/driver` for [live pages](#live-pages)
-  and [textarea offsets](#textarea-offsets-and-carets). No downloader, bundled
-  fonts, pack, PDF or raster exporter required.
-- `geometry`: enables `live` and `typst-session/geometry` for lazy glyph, caret
-  and selection queries through `diotypst::typst_session`.
-- `serde`: serializable projects, environments, and Package Policies.
-- `server`: the Axum-compatible Server Render Route and package proxy router.
-- `archive` (wasm-safe): parse verbatim Typst Universe `.tar.gz` archives into Package
-  Bundles. On wasm32 this also re-exports `FetchPackageSource` from
-  `typst-package-source` (its `browser` feature).
-- `fs-packages` (native): serve unpacked packages from Typst CLI-style package
-  directories.
-- `download` (native): download packages from a Typst Universe-style registry.
-- `system-downloader` (native): the built-in native HTTPS downloader from typst-kit.
-  Uses the operating system's TLS stack, which links OpenSSL on Linux.
-- `rustls-downloader` (native): the same job with rustls, so the build links no OpenSSL
-  and no system TLS library, and needs no pkg-config or libssl-dev. Trust roots still
-  come from the platform certificate store. rustls's `ring` backend still compiles a
-  small amount of C and assembly through `cc`, so a C compiler is still required. Pick
-  one downloader or the other; enabling `system-downloader` anywhere in the build brings
-  OpenSSL back through Cargo feature unification.
-- `pack` (wasm-safe): read and write portable `.typk` Project Pack archives (pack format
-  version 2). Reads are bounded by typst-pack's default decode limits
-  (512 MiB archive, 100,000 members, 256 MiB per member, 2 GiB expanded content); bound
-  untrusted input yourself before reading it.
-- `vendor` (native): pre-download verbatim package archives for embedding.
-- `lazy-packages`: opt-in synchronous mid-render package resolution. Off by default: it
-  lets a native Project World reach a Package Source during Typst world lookup, which
-  relaxes the "no implicit I/O mid-render" guarantee the rest of the crate holds.
+## Examples
 
-## Stable Flows
+Try the [interactive gallery](https://typst-demo.dioxus.cc/) or
+[run it locally](https://github.com/sagikazarmark/typkit/tree/main/demo)
+for server-rendered downloads.
 
-### Create A Typst Project
+## Feature flags
+
+| Feature | Default | Description |
+|---|:---:|---|
+| `dioxus` | ✅ | Use render sessions, `Typst` and `TypstProvider`. Disable defaults for a server-only build. |
+| `live` | | Enable `dioxus` and `typst-session/driver` for [live pages](#live-pages). |
+| `geometry` | | Enable `live` and `typst-session/geometry` for [caret and selection queries](#textarea-offsets-and-carets). |
+| `pdf` | | Render PDF. |
+| `page-images` | | Render each page as a PNG. |
+| `html` | | Render semantic HTML. |
+| `bundled-fonts` | | Include Typst’s standard fonts. Otherwise supply your own `FontSet`. |
+| `serde` | | Serialize projects, environments and package policies. |
+| `server` | | Enable `serde`, the Axum render route and the package proxy router. |
+| `archive` | | Read Typst Universe `.tar.gz` archives, including on WebAssembly. Also re-export `FetchPackageSource` on browser WebAssembly. |
+| `fs-packages` | | Read unpacked packages from native Typst CLI directories. |
+| `download` | | Enable `archive` and `fs-packages` for native registry downloads with a supplied downloader. |
+| `system-downloader` | | Enable `download` with system TLS (OpenSSL on Linux). |
+| `rustls-downloader` | | Enable `download` with rustls and platform trust roots. |
+| `pack` | | Read and write portable `.typk` project packs (format 2), including on WebAssembly. |
+| `vendor` | | Enable `download` to fetch native package archives ahead of time for embedding. |
+| `lazy-packages` | | Allow explicit synchronous package resolution during native world lookup. |
+
+The rustls backend needs a C compiler for `ring` but no OpenSSL.
+Enabling `system-downloader` anywhere in a Linux build brings OpenSSL
+back through Cargo feature unification.
+
+Bound untrusted packs before buffering them. The default decoder limits
+are 512 MiB per archive, 100,000 members, 256 MiB per member and 2 GiB
+of expanded content. Only use `lazy-packages` when your application
+permits I/O during rendering.
+
+## Stable flows
+
+### Create a Typst project
 
 A Typst Project is one root Typst entrypoint plus the explicit Project Files available to that entrypoint. Rendering happens through an explicit Project World: the renderer sees only the Typst Project, prepared Package Bundles, the configured Font Set, and the configured Render Date. It does not read the host filesystem or fetch packages from the network implicitly.
 
@@ -95,7 +96,7 @@ assert_eq!(
 );
 ```
 
-### Configure The Render Environment
+### Configure the render environment
 
 `RenderEnvironment` carries non-source rendering context. With the `bundled-fonts` feature it defaults to Typst's standard fonts; otherwise its default Font Set is empty. The default Render Date is `2026-07-01`. Configure it when the application needs a specific Font Set, Render Date, or prepared Package Bundle.
 
@@ -155,7 +156,7 @@ assert!(!observation.compile_succeeded());
 # }
 ```
 
-### Prepare Packages Through A Package Source
+### Prepare packages through a package source
 
 `prepare_packages` runs Package Preparation during World Preparation: it preflight-compiles the Typst Project, resolves the observed packages through an explicit Package Source, and repeats until nothing is missing (packages can import further packages). Sources include in-memory bundles, embedded `.tar.gz` archives (feature `archive`), package directories (feature `fs-packages`), and Typst Universe downloads (feature `download`); gate any source with an allowlist/denylist `PackagePolicy`.
 
@@ -203,7 +204,7 @@ let environment = preparation.into_environment();
 
 Unresolved packages are recorded per spec instead of failing preparation; the subsequent render surfaces Typst's own package diagnostics. On the web, `FetchPackageSource` (feature `archive`) downloads archives with the browser `fetch` API, either directly from a registry or through the fullstack package proxy (`server_package_proxy_router`, feature `server`), which enforces its Package Policy server-side. A Render Session (feature `dioxus`) runs this loop reactively with per-package progress.
 
-### Render An Artifact
+### Render an artifact
 
 Use the typed helpers when the format is fixed, or `render_artifact` when a Dioxus UI lets the user choose between PDF, Page Images, and semantic HTML.
 
@@ -253,7 +254,7 @@ assert!(images
 # }
 ```
 
-### Render A Complete Typst World
+### Render a complete Typst world
 
 Use the raw world helpers when the application already owns a complete Typst `World`, or when it wants to derive one from a reusable Render Environment and apply explicit overlays before rendering.
 
@@ -282,7 +283,7 @@ assert!(html.as_str().contains("<p>Overlay content.</p>"));
 # }
 ```
 
-### Keep Render State And Prepare Downloads
+### Keep render state and prepare downloads
 
 `RenderState` keeps the latest successful Render Artifact as a Stale Artifact when a later render fails. `DownloadFile` prepares downloadable bytes from the current or stale artifact. PDF and Page Images are downloadable; HTML artifacts are preview-only and cannot be downloaded.
 
@@ -349,7 +350,7 @@ assert_eq!(error, DownloadError::UnsupportedArtifact);
 # }
 ```
 
-### Pack A Project Into A Portable Archive
+### Pack a project into a portable archive
 
 Enable `pack` (wasm-safe) to read and write `.typk` archives through `typst-embed`'s
 `ProjectPack` adapter. [`typst-pack`](https://docs.rs/typst-pack) defines the format:
@@ -397,7 +398,7 @@ This preserves metadata and exact requirements even when external resources are 
 See [editing a pack](https://docs.rs/typst-embed/latest/typst_embed/#editing-a-pack) for metadata edits and
 dependency replacement.
 
-## Dioxus And Server Flows
+## Dioxus and server flows
 
 Render Capabilities are opt-in features forwarded to typst-embed: `pdf`, `page-images`, and
 `html`, so an HTML-preview wasm build without `pack` can omit the PDF exporter and the raster renderer;
@@ -652,21 +653,7 @@ returns a plain file or a ZIP of numbered pages. Pass either to
 `trigger_browser_download(&file)` on wasm32. The original PNG archive API still
 always creates a ZIP.
 
-## Demo
-
-The [demo](https://github.com/sagikazarmark/typkit/tree/main/demo) shows the
-headless API in a Dioxus app. Try explicit or debounced HTML rendering and
-client-side PDF and Page Image Archive downloads. The native fullstack build
-also offers server-rendered downloads. The Worker serves the static app and
-package proxy.
-
-From the repository root, in its devenv shell:
-
-```bash
-devenv up demo:serve
-```
-
-## Related Crates
+## Related projects
 
 - [`typst-session`](https://crates.io/crates/typst-session): headless incremental previews and
   navigation, re-exported as `diotypst::typst_session` with `live`.
@@ -691,8 +678,8 @@ documentation, design terminology, and live examples.
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
 
 at your option.
 

@@ -1,21 +1,22 @@
+[workspace]
+resolver = "3"
+
 [package]
 name = "typst-pack-fuzz"
 version = "0.0.0"
-publish = false
 edition = "2024"
 rust-version = "1.92"
-
-[package.metadata]
-cargo-fuzz = true
+publish = false
 
 [dependencies]
+typst-pack = { path = "../crates/typst-pack", features = ["embedded-fonts", "fs", "opendal", "package-reading"] }
+
 flate2 = "1"
 libfuzzer-sys = "0.4"
 opendal = { version = "0.59", default-features = false }
 tar = { version = "0.4", default-features = false }
 tempfile = "3"
 typst = "=0.15.1"
-typst-pack = { path = "../crates/typst-pack", features = ["embedded-fonts", "fs", "opendal", "package-reading"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [[bin]]
@@ -74,5 +75,17 @@ test = false
 doc = false
 bench = false
 
-[workspace]
-members = ["."]
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[lints.rustdoc]
+broken_intra_doc_links = "deny"
+
+[package.metadata]
+cargo-fuzz = true
+
+[package.metadata.release]
+release = false

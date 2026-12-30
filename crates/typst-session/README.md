@@ -2,57 +2,61 @@
 
 [![crates.io](https://img.shields.io/crates/v/typst-session?style=flat-square)](https://crates.io/crates/typst-session)
 [![docs.rs](https://img.shields.io/docsrs/typst-session?style=flat-square)](https://docs.rs/typst-session)
+[![Rust version](https://img.shields.io/crates/msrv/typst-session?style=flat-square)](https://crates.io/crates/typst-session)
 
 **Incremental Typst previews and source navigation on native targets and WebAssembly.**
+
+Part of [Typkit](https://github.com/sagikazarmark/typkit).
 
 Own one `Session` per project or give it to the optional `Driver`.
 The library enables only `ide` and `svg` on `typst-embed`. No UI, scheduler,
 pack reader or downloader is required. Supply a prepared `ProjectWorld` with
 explicit fonts, inputs, date and package bundles.
 
-## Install
+## Quick start
 
-This example uses Typst's standard fonts. Omit `typst-assets` if you supply
-your own font bytes.
+In a Rust binary project, add the session and Typst's standard fonts:
 
-```toml
-[dependencies]
-typst-session = "0.11"
-typst-assets = { version = "=0.15.1", features = ["fonts"] }
+```bash
+cargo add typst-session
+cargo add typst-assets --features fonts
 ```
 
-## Quick Start
-
-### One owner, two views
+In `src/main.rs`, share one layout between two views and then edit the source:
 
 ```rust
 use typst_session::{Session, PagePoint};
 use typst_session::typst_embed::{FontSet, Project, RenderEnvironment};
 
-// Use your application's font bytes. This example uses typst-assets with `fonts`.
-let env = RenderEnvironment::builder()
-    .font_set(FontSet::from_font_files(typst_assets::fonts()))
-    .build()?;
-let mut session = Session::new(env.world(Project::from_source("First draft"))?);
-let report = session.compile();
-assert_eq!(report.errors, 0);
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let env = RenderEnvironment::builder()
+        .font_set(FontSet::from_font_files(typst_assets::fonts()))
+        .build()?;
+    let mut session = Session::new(env.world(Project::from_source("First draft"))?);
+    let report = session.compile();
+    assert_eq!(report.errors, 0);
 
-let left = session.snapshot();
-let right = left.clone(); // same pages and diagnostics
-let generation = right.layout_generation.unwrap();
-let layout = session.layout(generation).unwrap();
-let point = layout.positions_for_cursor("main.typ", 1)[0];
-let hit = layout.jump_from_click(PagePoint { y: point.y - 2.0, ..point });
-assert!(hit.is_some());
+    let left = session.snapshot();
+    let right = left.clone(); // same pages and diagnostics
+    let generation = right.layout_generation.unwrap();
+    let layout = session.layout(generation).unwrap();
+    let point = layout.positions_for_cursor("main.typ", 1)[0];
+    let hit = layout.jump_from_click(PagePoint { y: point.y - 2.0, ..point });
+    assert!(hit.is_some());
 
-session.edit("main.typ", 6..11, "edition")?;
-assert!(session.layout(generation).is_none());
-assert!(session.snapshot().is_stale());
-session.compile();
-let next = session.snapshot(); // distribute to both views
-assert_ne!(left.layout_generation, next.layout_generation);
-# Ok::<(), Box<dyn std::error::Error>>(())
+    session.edit("main.typ", 6..11, "edition")?;
+    assert!(session.layout(generation).is_none());
+    assert!(session.snapshot().is_stale());
+    session.compile();
+    let next = session.snapshot(); // distribute to both views
+    assert_ne!(left.layout_generation, next.layout_generation);
+    Ok(())
+}
 ```
+
+Run `cargo run` to verify that the edit invalidates the first layout and
+the second compilation produces a new generation. See the [two-view
+demo](https://typst-demo.dioxus.cc/editor) for the corresponding UI.
 
 Keep the owner outside either viewer. Send edits and clicks back to that owner.
 Pass the **displayed** `layout_generation` with each query, even when two
@@ -60,6 +64,16 @@ snapshots look identical. `Session::layout` rejects another session's token,
 uncompiled edits, failed attempts and older generations. A `Layout` borrows
 the session, so it cannot outlive an edit. `Layout::source` returns the exact
 incremental source; reparsing the same text can assign different spans.
+
+## Feature flags
+
+| Feature | Default | Description |
+|---|:---:|---|
+| `driver` | | Batch edits and subscribe to previews on a native thread or browser timers. |
+| `geometry` | | Map between page positions, carets and text selections. |
+
+Neither feature is enabled by default. Enable both to query geometry
+through a scheduled driver.
 
 ## State and reuse
 
@@ -283,7 +297,7 @@ entire environment replaces its packages too. Explicit overrides take precedence
 A removed import or manual replacement cancels an outstanding request; obsolete
 responses cannot overwrite current contents.
 
-## Related Crates
+## Related projects
 
 - [`typst-embed`](https://docs.rs/typst-embed) builds the project world used by a session.
 - [`diotypst`](https://docs.rs/diotypst) provides Dioxus views of a shared session
@@ -293,8 +307,8 @@ responses cannot overwrite current contents.
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
 
 at your option.
 

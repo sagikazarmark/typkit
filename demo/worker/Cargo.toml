@@ -1,14 +1,18 @@
 [package]
 name = "demo-worker"
-version = "0.0.0"
-edition = "2024"
-rust-version = "1.92"
-license = "MIT OR Apache-2.0"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
 publish = false
+
+[dependencies]
+typst-package-source = { workspace = true }
+
+worker = "0.8"
 
 [lib]
 crate-type = ["cdylib"]
 
-[dependencies]
-typst-package-source = { path = "../../crates/typst-package-source", default-features = false }
-worker = "0.8"
+[lints]
+workspace = true

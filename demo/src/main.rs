@@ -29,6 +29,7 @@ mod pages;
 // dioxus-code's tree-sitter C object references libc's stderr on wasm, while
 // arborium supplies the rest of the libc shims without exporting that symbol.
 #[cfg(all(feature = "web", target_arch = "wasm32"))]
+#[expect(unsafe_code, reason = "tree-sitter needs the exact C symbol stderr")]
 #[unsafe(no_mangle)]
 pub static mut stderr: *mut core::ffi::c_void = core::ptr::null_mut();
 

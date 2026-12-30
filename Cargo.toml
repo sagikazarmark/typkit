@@ -1,7 +1,7 @@
 [workspace]
+resolver = "3"
 members = ["crates/*"]
 exclude = ["demo", "fuzz"]
-resolver = "3"
 
 [workspace.package]
 version = "0.11.0"
@@ -31,12 +31,6 @@ tempfile = "3"
 thiserror = "2"
 tokio = "1.37"
 toml = { version = "1.1", default-features = false }
-ureq = { version = "2", default-features = false, features = ["tls"] }
-wasm-bindgen = "0.2"
-wasm-bindgen-futures = "0.4"
-web-sys = "0.3"
-zip = { version = "9.0.5", default-features = false }
-
 # Upstream Typst crates share internal types and must match embedded-typst.toml.
 typst = "=0.15.1"
 typst-assets = "=0.15.1"
@@ -50,10 +44,11 @@ typst-render = "=0.15.1"
 typst-svg = "=0.15.1"
 typst-syntax = "=0.15.1"
 typst-timing = "=0.15.1"
-
-[workspace.lints.clippy]
-# Modules live in `foo.rs`, not `foo/mod.rs`.
-mod_module_files = "warn"
+ureq = { version = "2", default-features = false, features = ["tls"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = "0.3"
+zip = { version = "9.0.5", default-features = false }
 
 # Opt in for size-sensitive builds; keep native release defaults for the CLI.
 [profile.size]
@@ -63,10 +58,20 @@ lto = true
 codegen-units = 1
 panic = "abort"
 
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+# Modules live in `foo.rs`, not `foo/mod.rs`.
+mod_module_files = "warn"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+
 [workspace.metadata.release]
-# The Cut release workflow commits the version bump and tags it, without a signing key.
 shared-version = true
-dependent-version = "upgrade"
+consolidate-commits = true
 allow-branch = ["main"]
 pre-release-commit-message = "chore: release v{{version}}"
 tag-message = "Release {{version}}"

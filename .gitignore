@@ -12,3 +12,7 @@ devenv.local.yaml
 .env
 
 target/
+
+# Nix
+/result
+/result-*

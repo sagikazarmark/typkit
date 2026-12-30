@@ -1,0 +1,125 @@
+name: Demo / CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: demo-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_BUILD_JOBS: "3"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+
+defaults:
+  run:
+    shell: devenv shell -- bash -e {0}
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - &checkout
+        name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - &setup-devenv
+        name: Set up devenv
+        uses: sagikazarmark/setup-devenv@e37feb35a23781b60257c52d6ecdffb1dfbd3247 # v0.5.0
+
+      - name: Check formatting
+        run: just demo fmt
+
+      - name: Audit dependencies
+        run: just demo audit
+
+      - name: Check dependencies
+        run: just demo deny
+
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - *checkout
+      - *setup-devenv
+      - &rust-cache
+        name: Set up Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: demo
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cmd-format: devenv shell -- {0}
+
+      - name: Lint demo
+        run: just demo clippy
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - *checkout
+      - *setup-devenv
+      - *rust-cache
+
+      - name: Run tests
+        run: just demo test
+
+  e2e:
+    name: E2E (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [web, fullstack]
+
+    steps:
+      - *checkout
+      - *setup-devenv
+      - *rust-cache
+
+      - name: Build demo
+        if: matrix.target == 'web'
+        run: just demo build
+
+      - name: Upload web bundle
+        if: matrix.target == 'web'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web
+          path: demo/dist
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run Playwright against the Worker
+        if: matrix.target == 'web'
+        run: just demo e2e-production
+
+      - name: Build and test the native server and SPA
+        if: matrix.target == 'fullstack'
+        run: just demo::install demo::build-fullstack demo::e2e-fullstack
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-e2e-${{ matrix.target }}
+          path: demo/build/playwright
+          retention-days: 7

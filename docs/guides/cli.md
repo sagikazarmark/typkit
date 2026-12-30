@@ -12,21 +12,20 @@ environment variables. The deliberate differences are listed in the
 
 Download a prebuilt binary from the
 [latest Typkit release](https://github.com/sagikazarmark/typkit/releases/latest).
-For the shell installer, download
-[`typst-pack-cli-installer.sh`](https://github.com/sagikazarmark/typkit/releases/latest/download/typst-pack-cli-installer.sh)
-and run `sh typst-pack-cli-installer.sh` on Linux or Apple Silicon macOS.
-It checks the archive's SHA-256 and installs `typst-pack` into
-`${CARGO_HOME:-$HOME/.cargo}/bin`.
+Choose the `.tar.gz` for your target, extract `typst-pack` (`typst-pack.exe`
+on Windows) and put it on your `PATH`. Archives are named
+`<executable>_<version>_<target>.tar.gz` without a leading `v`. Releases
+through 0.11.0 use `.tar.xz` on Unix and `.zip` on Windows.
 
-For direct downloads, Linux and macOS now use
-`typst-pack_<version>_<target>.tar.gz` (version without `v`), with the
-executable at the archive root. Older releases through 0.11.0 use
-`typst-pack-cli-<target>.tar.xz` with a top-level directory. On Windows,
-extract `typst-pack-cli-x86_64-pc-windows-msvc.zip`.
+With Nix, run the CLI directly:
+
+```bash
+nix run github:sagikazarmark/typkit -- --version
+```
 
 Alternatively, build from crates.io:
 
-```console
+```bash
 cargo install typst-pack-cli --locked
 ```
 
@@ -35,14 +34,14 @@ embeds.
 
 ## Create a pack
 
-```console
+```bash
 typst-pack create project/main.typ
 ```
 
 This writes `project/main.typk`. Name a different output path as the second
 argument, or `-` for stdout:
 
-```console
+```bash
 typst-pack create project/main.typ report.typk
 ```
 
@@ -82,7 +81,7 @@ and `--offline` forbids the download.
 
 To keep packages out of the pack, record them instead:
 
-```console
+```bash
 typst-pack create project/main.typ --no-vendor-packages
 ```
 
@@ -98,7 +97,7 @@ lists the font families a pack expects.
 
 Embed the fonts the document uses:
 
-```console
+```bash
 typst-pack create project/main.typ --embed-fonts
 ```
 
@@ -125,7 +124,7 @@ compile with its comma-separated `KEY=VALUE` pairs replacing or adding to the
 `--input` and `--input-file` values; the pack requires everything any compile
 used. Values cannot contain commas.
 
-```console
+```bash
 typst-pack create report.typ \
   --input edition=print \
   --variant edition=web \
@@ -139,7 +138,7 @@ files are packed.
 
 For a document written for HTML export, discover with the HTML target:
 
-```console
+```bash
 typst-pack create project/main.typ --target html
 ```
 
@@ -152,7 +151,7 @@ metadata, which `inspect` shows. Metadata is not part of the pack's identity.
 
 ## Inspect a pack
 
-```console
+```bash
 typst-pack inspect project.typk
 ```
 
@@ -165,14 +164,14 @@ version than the one typst-pack embeds, since its output may differ.
 
 ## Compile a pack
 
-```console
+```bash
 typst-pack compile project.typk
 ```
 
 This writes `project.pdf`. The output format follows the output path's
 extension, or `--format`:
 
-```console
+```bash
 typst-pack compile project.typk report.pdf
 typst-pack compile project.typk report.html
 typst-pack compile project.typk --format html
@@ -192,7 +191,7 @@ output path needs a page placeholder: `{p}` is the one-based page number in
 the document, `{0p}` (or `{n}`) the same zero-padded, and `{t}` the
 document's page count.
 
-```console
+```bash
 mkdir -p output
 typst-pack compile project.typk "output/page-{0p}-of-{t}.png" \
   --pages 1-3 \
@@ -207,7 +206,7 @@ output directory must exist.
 Fix the document date and the PDF creation date with a Unix timestamp (or
 `SOURCE_DATE_EPOCH`):
 
-```console
+```bash
 typst-pack compile project.typk report.pdf --creation-timestamp 1700000000
 ```
 
@@ -245,7 +244,7 @@ Invoice for #customer.name
 requires. If the samples live beneath the project root, list them in
 `.typkignore` so the pack does not contain them:
 
-```console
+```bash
 typst-pack create invoice.typ \
   --input-file logo=sample-logo.png \
   --input-file customer=customers/sample.json
@@ -253,7 +252,7 @@ typst-pack create invoice.typ \
 
 Then compile the pack once per recipient:
 
-```console
+```bash
 typst-pack compile invoice.typk acme.pdf \
   --input-file logo=acme-logo.png \
   --input-file customer=customers/acme.json \
@@ -272,7 +271,7 @@ so no sample is needed:
 
 Turn a pack back into an editable project directory:
 
-```console
+```bash
 typst-pack extract project.typk
 ```
 
@@ -289,6 +288,6 @@ conflicts.
 `compile` write to stdout with `-` as the output path; `compile` does so only
 for a single artifact.
 
-```console
+```bash
 typst-pack create project/main.typ - | typst-pack inspect -
 ```

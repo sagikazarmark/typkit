@@ -2,24 +2,29 @@
 
 [![crates.io](https://img.shields.io/crates/v/typst-embed?style=flat-square)](https://crates.io/crates/typst-embed)
 [![docs.rs](https://img.shields.io/docsrs/typst-embed?style=flat-square)](https://docs.rs/typst-embed)
+[![Rust version](https://img.shields.io/crates/msrv/typst-embed?style=flat-square)](https://crates.io/crates/typst-embed)
 
-**Embed Typst in an application: explicit projects, worlds, and rendering across native and wasm targets.**
+**Render Typst projects in native and WebAssembly applications.**
 
-This crate owns the target-agnostic path from an explicit Typst Project and Render Environment to a complete Typst `World` and its Render Artifacts (PDF, PNG, SVG, semantic HTML), including diagnostics and the package preparation loop. It does not read host files or fetch packages implicitly during Typst world lookup. It extends [typst-kit](https://docs.rs/typst-kit) with the explicit, in-memory, wasm-safe path that closed-world and in-browser rendering need.
+Part of [Typkit](https://github.com/sagikazarmark/typkit).
 
-## Install
+Combine a project with your fonts, packages and inputs to produce a Typst
+`World`. Render PDF, PNG, SVG or semantic HTML and report diagnostics
+against the original files. The default world never reads host files or
+fetches packages implicitly.
 
-```toml
-[dependencies]
-typst-embed = "0.11"
+## Quick start
+
+```bash
+cargo add typst-embed
 ```
 
-## Quick Start
+In `main`, prepare a world with a template and a customer name:
 
 ```rust
 use typst_embed::{Project, RenderEnvironment};
 
-let project = Project::from_source("= Hello");
+let project = Project::from_source("= Hello, #sys.inputs.customer!");
 let environment = RenderEnvironment::builder()
     .input("customer", "Acme")
     .build()
@@ -27,10 +32,49 @@ let environment = RenderEnvironment::builder()
 
 let world = environment.world(project)
     .expect("project should be valid");
+assert_eq!(world.project().root_path().get_without_slash(), "main.typ");
 ```
 
-Render Environment clones share immutable package storage and lazily prepared font state.
+Run `cargo run` to check that the template is available as `main.typ`.
+Clones of `RenderEnvironment` share immutable packages and lazily prepared fonts.
 Use `environment.world_builder(project).html().build()` to enable Typst's HTML feature.
+
+## Examples
+
+The [compile once example](https://github.com/sagikazarmark/typkit/blob/main/crates/typst-embed/examples/compile_once.rs)
+exports a PDF and SVG from the same layout.
+
+## Feature flags
+
+| Feature | Default | Description |
+|---|:---:|---|
+| `pdf` | | Render PDF. |
+| `page-images` | | Render each page as a PNG. |
+| `svg` | | Export SVG pages from a compiled layout. |
+| `html` | | Render semantic HTML. |
+| `bundled-fonts` | | Include Typst’s standard fonts. Otherwise supply your own `FontSet`. |
+| `system-fonts` | | Enable native discovery with `FontSet::with_system_fonts()`. The opt-in is not serialized. |
+| `ide` | | Implement and re-export `IdeWorld` from the pinned `typst-ide`. |
+| `serde` | | Serialize projects, environments and package policies. |
+| `archive` | | Read Typst Universe `.tar.gz` archives, including on WebAssembly. |
+| `fs-packages` | | Read unpacked packages from native Typst CLI directories. |
+| `download` | | Enable `archive` and `fs-packages` for native registry downloads with a supplied downloader. |
+| `system-downloader` | | Enable `download` with system TLS (OpenSSL on Linux). |
+| `rustls-downloader` | | Enable `download` with rustls and platform trust roots. |
+| `pack` | | Read and write portable `.typk` project packs (format 2), including on WebAssembly. |
+| `vendor` | | Enable `download` to fetch native package archives ahead of time for embedding. |
+| `lazy-packages` | | Allow explicit synchronous package resolution during native world lookup. |
+
+No features are enabled by default.
+
+The rustls backend needs a C compiler for `ring` but no OpenSSL.
+Enabling `system-downloader` anywhere in a Linux build brings OpenSSL
+back through Cargo feature unification.
+
+Bound untrusted packs before buffering them. The default decoder limits
+are 512 MiB per archive, 100,000 members, 256 MiB per member and 2 GiB
+of expanded content. Only use `lazy-packages` when your application
+permits I/O during rendering.
 
 ## Incremental editing
 
@@ -71,38 +115,7 @@ Resolve diagnostics and IDE queries against the same world before the next chang
 With `ide`, `ProjectWorld` implements `typst_ide::IdeWorld` and lists project files for
 completion. Use `World::source` for the actual incremental source, not a fresh parse.
 
-## Feature Flags
-
-- `pdf`, `page-images`, `svg`, `html`: independently selectable exports; see below.
-- `bundled-fonts`: include Typst's standard fonts; omit it when the application
-  supplies an explicit Font Set at runtime.
-- `system-fonts` (native): makes `FontSet::with_system_fonts()` available. Discovery
-  requires this explicit call; the opt-in does not cross serialization.
-- `ide`: implement and re-export `IdeWorld` using the pinned `typst-ide`.
-- `serde`: serializable projects, environments, and Package Policies.
-- `archive` (wasm-safe): parse verbatim Typst Universe `.tar.gz` archives into Package
-  Bundles.
-- `fs-packages` (native): serve unpacked packages from Typst CLI-style package
-  directories.
-- `download` (native): download packages from a Typst Universe-style registry.
-- `system-downloader` (native): the built-in native HTTPS downloader from typst-kit.
-  Uses the operating system's TLS stack, which links OpenSSL on Linux.
-- `rustls-downloader` (native): the same job with rustls, so the build links no OpenSSL
-  and no system TLS library, and needs no pkg-config or libssl-dev. Trust roots still
-  come from the platform certificate store. rustls's `ring` backend still compiles a
-  small amount of C and assembly through `cc`, so a C compiler is still required. Pick
-  one downloader or the other; enabling `system-downloader` anywhere in the build brings
-  OpenSSL back through Cargo feature unification.
-- `pack` (wasm-safe): read and write portable `.typk` Project Pack archives (pack format
-  version 2). Reads are bounded by typst-pack's default decode limits
-  (512 MiB archive, 100,000 members, 256 MiB per member, 2 GiB expanded content); bound
-  untrusted input yourself before reading it.
-- `vendor` (native): pre-download verbatim package archives for embedding.
-- `lazy-packages`: opt-in synchronous mid-render package resolution. Off by default: it
-  lets a native Project World reach a Package Source during Typst world lookup, which
-  relaxes the "no implicit I/O mid-render" guarantee the rest of the crate holds.
-
-## Domain Model
+## Domain model
 
 - `Project` is the document input: one root Typst entrypoint plus explicit Project Files addressed by normalized root-relative paths.
 - `RenderEnvironment` is non-source render context: Package Bundles, fonts, deterministic render date, and Typst `sys.inputs`.
@@ -115,7 +128,7 @@ application files. `with_fallback_font_files` adds last-resort faces: only gaps 
 regular coverage participate in automatic fallback, while explicit selection still
 loads the full face. Reapply project fonts when composing a new base environment.
 
-## Render Capabilities
+## Render capabilities
 
 `compile_paged(&world)` works without export features. It returns a `Compilation<PagedDocument>`
 with the document and all warnings, or a `Vec<RenderDiagnostic>` containing errors followed by
@@ -148,7 +161,7 @@ assert!(pages[0].svg.starts_with("<svg"));
 Run the [example](https://github.com/sagikazarmark/typkit/blob/main/crates/typst-embed/examples/compile_once.rs) from the workspace to write `scaled.pdf` and
 `scaled.svg` to `target/exports`, both from the same 100 × 50 pt page:
 
-```sh
+```bash
 cargo run --locked -p typst-embed --features pdf,svg,bundled-fonts --example compile_once -- target/exports
 ```
 
@@ -171,7 +184,7 @@ optional half-open range of UTF-8 bytes within that file. `source_range()` uses 
 lines and Unicode scalar columns with an exclusive end. In `é🙂 #oops`, `oops` spans bytes
 `8..12` and columns `4..8`; add one only for display (`1:5`).
 
-## Package Sources
+## Package sources
 
 Packages resolve through explicit Package Sources during World Preparation, before world
 construction, and land in the Render Environment as in-memory Package Bundles. Only an
@@ -227,7 +240,7 @@ The async `PackageSource` trait is the World Preparation seam. Enable `browser` 
 `archive` re-export. `SyncPackageSource` additionally supports the opt-in
 `lazy-packages` mid-render resolution.
 
-## Project Packs
+## Project packs
 
 For the pack examples, use this dependency instead:
 
@@ -491,7 +504,7 @@ let overlay = WorldOverlay::new(base)
 # Ok::<_, typst_embed::ProjectValidationError>(())
 ```
 
-## Related Crates
+## Related projects
 
 - [`typst-package-source`](https://crates.io/crates/typst-package-source): the
   package-acquisition tier, re-exported here in full.
@@ -505,8 +518,8 @@ documentation, design terminology, and live examples.
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
 
 at your option.
 
