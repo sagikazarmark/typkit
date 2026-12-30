@@ -1,21 +1,28 @@
 {
-  config,
-  inputs,
   lib,
-  pkgs,
-  ...
+  importNpmLock,
+  nodejs,
+  llvmPackages,
+  projectArgs,
+  buildDioxusBundle,
+  workerProjectArgs,
+  workerPlatform,
 }:
 
 let
   # Include the parent workspace for path dependencies, but never local
   # build output, node_modules or Cloudflare state.
-  src = lib.fileset.toSource {
-    root = ../.;
-    fileset = lib.fileset.unions [
-      ../Cargo.toml
-      ../crates
-      ../LICENSE-APACHE
-      ../LICENSE-MIT
+  src = import ../nix/source.nix {
+    inherit lib;
+    files = [
+      ../crates/diotypst/src
+      ../crates/diotypst/README.md
+      ../crates/typst-embed/src
+      ../crates/typst-embed/README.md
+      ../crates/typst-package-source/src
+      ../crates/typst-package-source/README.md
+      ../crates/typst-session/src
+      ../crates/typst-session/README.md
       ./Cargo.toml
       ./Cargo.lock
       ./Dioxus.toml
@@ -25,19 +32,19 @@ let
       ./worker/src
     ];
   };
-  modules = pkgs.importNpmLock.buildNodeModules {
+  modules = importNpmLock.buildNodeModules {
     npmRoot = ./.;
-    inherit (pkgs) nodejs;
+    inherit nodejs;
     derivationArgs.npmFlags = [ "--ignore-scripts" ];
   };
   frontend =
     fullstack:
-    config.dioxus.platform.buildDioxusBundle (
-      inputs.dioxus.lib.projectArgs {
+    buildDioxusBundle (
+      projectArgs {
         inherit src fullstack;
         root = ./.;
         cargoRoot = "demo";
-        env.CC_wasm32_unknown_unknown = config.env.CC_wasm32_unknown_unknown;
+        env.CC_wasm32_unknown_unknown = "${llvmPackages.clang-unwrapped}/bin/clang";
         preBuild = ''
           (
             cd demo
@@ -51,9 +58,8 @@ let
         '';
       }
     );
-  inherit (config.workers) platform;
-  worker = platform.buildWorker (
-    inputs.workers.lib.projectArgs {
+  worker = workerPlatform.buildWorker (
+    workerProjectArgs {
       inherit src;
       root = ./worker;
       workspace = ./.;
@@ -63,13 +69,11 @@ let
   );
 in
 {
-  outputs.demo = {
-    fullstack = frontend true;
-    cloudflare = platform.buildWorkerDeployment {
-      pname = "diotypst-demo";
-      inherit (worker) version;
-      bundles.worker = platform.buildWorkerBundle { inherit worker; };
-      files.public = "${frontend false}/public";
-    };
+  fullstack = frontend true;
+  web = workerPlatform.buildWorkerDeployment {
+    pname = "diotypst-demo";
+    inherit (worker) version;
+    bundles.worker = workerPlatform.buildWorkerBundle { inherit worker; };
+    files.public = "${frontend false}/public";
   };
 }

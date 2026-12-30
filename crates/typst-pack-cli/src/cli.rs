@@ -344,14 +344,13 @@ fn parse_input(pair: &str) -> Result<(String, String), String> {
 }
 
 fn parse_input_file() -> impl TypedValueParser<Value = (String, PathBuf)> {
+    use clap_lex::OsStrExt;
+
     clap::builder::OsStringValueParser::new().try_map(|pair| {
-        let bytes = pair.as_encoded_bytes();
-        let split = bytes.iter().position(|&byte| byte == b'=');
-        let split = split.ok_or("input must be a key and a path separated by an equal sign")?;
-        let key = std::str::from_utf8(&bytes[..split]).map_err(|_| "the key must be UTF-8")?;
-        // SAFETY: the bytes come from an `OsStr` and are split right after an
-        // ASCII `=`, which is a valid boundary for its encoding.
-        let path = unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(&bytes[split + 1..]) };
+        let (key, path) = pair
+            .split_once("=")
+            .ok_or("input must be a key and a path separated by an equal sign")?;
+        let key = key.to_str().ok_or("the key must be UTF-8")?;
         match key.trim() {
             "" => Err("the key was missing or empty"),
             key => Ok((key.to_owned(), PathBuf::from(path))),

@@ -4726,6 +4726,7 @@ version = "0.11.0"
 dependencies = [
  "chrono",
  "clap",
+ "clap_lex",
  "hayro-syntax 0.10.0",
  "open",
  "rayon",

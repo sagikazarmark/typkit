@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,7 +14,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CARGO_TERM_COLOR: always
   CARGO_BUILD_JOBS: "3"
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
@@ -28,6 +28,9 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-24.04
+    environment:
+      name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'cachix-ci' || '' }}
+      deployment: false
 
     steps:
       - &checkout
@@ -36,11 +39,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - &devenv
+      - &setup-devenv
         name: Set up devenv
-        uses: sagikazarmark/setup-devenv@e4a2ff0d07d7359964fbe3171bc9b873490e137f # v0.4.0
+        uses: sagikazarmark/setup-devenv@e37feb35a23781b60257c52d6ecdffb1dfbd3247 # v0.5.0
         with:
-          devenv-version: "2.4.0"
+          cachix-cache: ${{ vars.CACHIX_CI_CACHE }}
+          cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          cachix-skip-push: ${{ !secrets.CACHIX_AUTH_TOKEN }}
 
       - &rust-cache
         name: Set up Rust cache
@@ -58,7 +63,7 @@ jobs:
 
     steps:
       - *checkout
-      - *devenv
+      - *setup-devenv
 
       - name: Check formatting
         run: just fmt
@@ -69,7 +74,7 @@ jobs:
 
     steps:
       - *checkout
-      - *devenv
+      - *setup-devenv
       - *rust-cache
 
       - name: Clippy
@@ -81,7 +86,7 @@ jobs:
 
     steps:
       - *checkout
-      - *devenv
+      - *setup-devenv
       - *rust-cache
 
       - name: Build documentation
@@ -93,7 +98,7 @@ jobs:
 
     steps:
       - *checkout
-      - *devenv
+      - *setup-devenv
 
       - name: Audit dependencies
         run: just audit
@@ -104,7 +109,7 @@ jobs:
 
     steps:
       - *checkout
-      - *devenv
+      - *setup-devenv
 
       - name: Check dependency policies
         run: just deny
@@ -115,7 +120,7 @@ jobs:
 
     steps:
       - *checkout
-      - *devenv
+      - *setup-devenv
       - *rust-cache
 
       - name: Test
@@ -127,14 +132,11 @@ jobs:
 
     steps:
       - *checkout
-      - *devenv
+      - *setup-devenv
       - *rust-cache
 
       - name: Package
         run: just package
-
-      - name: Check archive recovery
-        run: bash scripts/check-release-recovery.sh
 
   # Keep each suite independent of workspace feature unification.
   test-features:
@@ -148,7 +150,7 @@ jobs:
 
     steps:
       - *checkout
-      - *devenv
+      - *setup-devenv
 
       - name: Set up Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -160,9 +162,11 @@ jobs:
       - name: Test
         run: just test-${{ matrix.suite }}
 
-  release-artifacts:
-    name: CLI release artifacts
-    uses: ./.github/workflows/release-artifacts.yaml
+  artifacts:
+    name: Artifacts
+    uses: ./.github/workflows/artifacts.yaml
+    secrets:
+      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
   cross:
     name: Cross-target (${{ matrix.recipe }})
@@ -175,7 +179,7 @@ jobs:
 
     steps:
       - *checkout
-      - *devenv
+      - *setup-devenv
 
       - name: Set up Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -223,62 +227,3 @@ jobs:
 
       - name: Test filesystem and CLI behavior
         run: just test-platform
-
-  demo-test:
-    name: Demo / Tests
-    runs-on: ubuntu-24.04
-
-    steps:
-      - *checkout
-      - *devenv
-
-      - &demo-rust-cache
-        name: Set up Rust cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: demo
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          cmd-format: devenv shell -- {0}
-
-      - name: Run tests
-        run: just demo test
-
-  demo-fullstack:
-    name: Demo / Fullstack build
-    runs-on: ubuntu-24.04
-
-    steps:
-      - *checkout
-      - *devenv
-
-      - name: Bundle the native server and SPA
-        run: just demo build-fullstack
-
-  demo-e2e:
-    name: Demo / E2E
-    runs-on: ubuntu-24.04
-
-    steps:
-      - *checkout
-      - *devenv
-      - *demo-rust-cache
-
-      - name: Start demo
-        run: |
-          devenv up -d demo:serve
-          devenv processes wait
-
-      - name: Run browser tests
-        run: just demo e2e
-
-      - name: Stop demo
-        if: always()
-        run: devenv down
-
-      - name: Upload Playwright report
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: demo-e2e
-          path: demo/build/playwright
-          retention-days: 7

@@ -1,13 +1,23 @@
-[package]
-name = "demo"
+[workspace]
+resolver = "3"
+members = ["worker"]
+
+[workspace.package]
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.92"
 license = "MIT OR Apache-2.0"
-publish = false
 
-[workspace]
-members = ["worker"]
+[workspace.dependencies]
+typst-package-source = { path = "../crates/typst-package-source", default-features = false }
+
+[package]
+name = "demo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
 
 [features]
 default = []
@@ -51,9 +61,8 @@ server = [
 ]
 
 [dependencies]
-# Subject crates.
 diotypst = { path = "../crates/diotypst", default-features = false, optional = true }
-typst-package-source = { path = "../crates/typst-package-source" }
+typst-package-source = { workspace = true, default-features = true }
 
 # Native fullstack server (SSR + the package proxy and render-download routes).
 axum = { version = "0.8", default-features = false, features = [
@@ -61,9 +70,8 @@ axum = { version = "0.8", default-features = false, features = [
     "http1",
     "tokio",
 ], optional = true }
-
 # The pages share a base with platform features selected per build target.
-dioxus = { version = "0.7", default-features = false, optional = true, features = [
+dioxus = { version = "0.7", default-features = false, features = [
     "asset",
     "document",
     "hooks",
@@ -71,8 +79,7 @@ dioxus = { version = "0.7", default-features = false, optional = true, features 
     "macro",
     "router",
     "signals",
-] }
-
+], optional = true }
 # Compile-time syntax highlighting (`code!` for the on-page Rust sources,
 # via `macro`) and the runtime Typst source editor.
 dioxus-code = { version = "0.1.2", default-features = false, features = [
@@ -82,29 +89,21 @@ dioxus-code = { version = "0.1.2", default-features = false, features = [
     "runtime",
 ], optional = true }
 dioxus-code-editor = { version = "0.1.2", default-features = false, optional = true }
-
 # App-side debouncing for live-preview examples: the library's Render Session is
 # declarative (renders whatever signal it is given), so smoothing the keystroke
 # stream is the app's job.
 dioxus-sdk-time = { version = "0.7", optional = true }
-
 dioxus-server = { version = "0.7", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 # Client-side validation of the JSON System Inputs example.
 serde_json = { version = "1", optional = true }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"], optional = true }
-
 # `dioxus-web` 0.7 relies on `Location` without enabling it itself.
 web-sys = { version = "0.3", features = ["Location"], optional = true }
 
 [profile.wasm-dev]
 inherits = "dev"
 debug = false
-
-# Keep opt-level "z" instead of dx's default "s" and bound link memory.
-[profile.wasm-release]
-inherits = "release"
-lto = "thin"
 
 [profile.release]
 opt-level = "z"
@@ -115,3 +114,24 @@ panic = "abort"
 # wasm-bindgen needs the target_features section when generating Worker catch wrappers.
 strip = false
 incremental = false
+
+# Keep opt-level "z" instead of dx's default "s" and bound link memory.
+[profile.wasm-release]
+inherits = "release"
+lto = "thin"
+
+[workspace.lints.rust]
+# The browser must export stderr for Arborium's C code.
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+
+[lints]
+workspace = true
+
+[workspace.metadata.release]
+release = false

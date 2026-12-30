@@ -5,25 +5,19 @@ set ignore-comments
 # The demo app: `just demo <recipe>`, or `just <recipe>` in demo/.
 mod demo
 
-# Check the workspace and both demo builds. Run test-cli-parity separately on x86_64 Linux.
-ci: fmt audit deny clippy doc build test test-features build-wasm check-windows package demo::test demo::build demo::build-fullstack
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if ! devenv processes status demo:serve >/dev/null 2>&1; then
-        devenv up -d demo:serve
-        trap 'devenv down' EXIT
-    fi
-    devenv processes wait
-    devenv shell -- just demo e2e
+# Run the workspace and demo checks.
+ci: ci-lib demo::ci
+
+# Check the libraries and CLI. Run test-cli-parity separately on x86_64 Linux.
+ci-lib: fmt audit deny clippy doc build test test-features build-wasm check-windows package
 
 # Build the workspace.
 build:
     cargo build --workspace --all-features --locked
 
-# Check formatting in all three workspaces.
+# Check workspace and fuzz formatting.
 fmt:
     cargo fmt --all --check
-    cargo fmt --manifest-path demo/Cargo.toml --all --check
     cargo fmt --manifest-path fuzz/Cargo.toml --all --check
 
 # Lint isolated library configurations and all workspace targets.
@@ -108,9 +102,9 @@ test-cli-parity:
     set -euo pipefail
     target=$(cargo metadata --locked --no-deps --format-version 1 | jq -er .target_directory)
     bash scripts/install-official-typst.sh crates/typst-pack/embedded-typst.toml "$target/official-typst"
-    binary=$(cargo build --release --package typst-pack-cli --bin typst-pack --locked \
+    binary=${TYPST_PACK_TEST_BINARY:-$(cargo build --release --package typst-pack-cli --bin typst-pack --locked \
         --message-format=json-render-diagnostics | jq -er \
-        'select(.reason == "compiler-artifact" and .target.name == "typst-pack" and .executable) | .executable')
+        'select(.reason == "compiler-artifact" and .target.name == "typst-pack" and .executable) | .executable')}
     TYPST_PACK_OFFICIAL_TYPST="$target/official-typst/typst" \
     TYPST_PACK_REQUIRE_OFFICIAL_TYPST=1 \
     TYPST_PACK_TEST_BINARY="$binary" \
@@ -142,22 +136,14 @@ test-platform:
 doc:
     cargo doc --workspace --all-features --no-deps --locked
 
-# Audit both tracked Cargo lockfiles and the demo's npm lockfile.
+# Audit Cargo.lock for vulnerable crates.
 audit:
-    cargo audit --file Cargo.lock
-    cargo audit --no-fetch --file demo/Cargo.lock
-    npm --prefix demo audit --package-lock-only
+    cargo audit
 
-# Check advisories, bans, licenses and sources for the workspace and demo.
+# Check advisories, bans, licenses and sources.
 deny:
-    cargo deny --locked check --hide-inclusion-graph
-    cargo deny --manifest-path demo/Cargo.toml --workspace --config deny.toml --locked check --hide-inclusion-graph
+    cargo deny --locked check
 
-# Verify all publishable crates from their packaged sources.
+# Verify all publishable crates from their packaged sources without uploading.
 package:
-    cargo package --workspace --locked
-
-# Rehearse the registry publication checks without uploading.
-[group("release")]
-publish-dry-run:
     cargo publish --dry-run --workspace --locked

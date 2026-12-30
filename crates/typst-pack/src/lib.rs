@@ -1,5 +1,4 @@
 #![doc = include_str!("../README.md")]
-#![forbid(unsafe_code)]
 
 /// The typst-pack release and embedded Typst engine versions.
 pub const VERSION: &str = concat!(

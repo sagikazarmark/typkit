@@ -8,17 +8,10 @@ license.workspace = true
 repository.workspace = true
 keywords = ["typst", "documents", "packaging", "archive", "fonts"]
 categories = ["command-line-utilities", "text-processing", "filesystem"]
-
-[lints]
-workspace = true
+exclude = ["/default.nix"]
 
 [features]
 _test-package-download-probe = ["typst-pack/_test-package-download-probe"]
-
-[[bin]]
-name = "typst-pack"
-path = "src/main.rs"
-doc = false
 
 [dependencies]
 # `egress` implies `fs`: the CLI reads projects from disk and downloads the
@@ -27,6 +20,7 @@ typst-pack = { workspace = true, features = ["diagnostics", "egress", "embedded-
 
 chrono = { workspace = true }
 clap = { version = "4", features = ["derive", "env"] }
+clap_lex = "1"
 open = "5"
 rayon = { workspace = true }
 serde_json = { workspace = true }
@@ -38,3 +32,11 @@ hayro-syntax = { workspace = true }
 tempfile = { workspace = true }
 # Rewrites a pack manifest to record another producer.
 zip = { workspace = true, features = ["deflate"] }
+
+[[bin]]
+name = "typst-pack"
+path = "src/main.rs"
+doc = false
+
+[lints]
+workspace = true

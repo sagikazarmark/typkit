@@ -11,8 +11,8 @@ examples on this page are compile-checked against the current source.
 
 ## Add the dependency
 
-```console
-cargo add typst-pack@0.11 --features embedded-fonts,fs
+```bash
+cargo add typst-pack --features embedded-fonts,fs
 ```
 
 All features are opt-in:

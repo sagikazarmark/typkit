@@ -61,7 +61,7 @@ Changing the encoding itself requires a new domain tag.
 
 ## Verification
 
-```console
+```bash
 cargo test --locked -p typst-pack --test embedded_typst_gate
 cargo test --locked -p typst-pack --test identity_contracts
 cargo test --locked -p typst-pack --all-features --test typst_parity
@@ -72,6 +72,5 @@ cargo test --locked -p typst-pack-cli --all-features --test official_typst_cli
 ```
 
 Finish with `just ci` and `just test-cli-parity` (x86_64 Linux).
-[Cut release](releasing.md) runs the pin gate before registry publication.
-After tagging, the Release workflow checks the installed Linux binary against the pinned
-official CLI in the workspace tests before hosting the GitHub release.
+The workspace tests run the pin gate. CI and [Release](releasing.md)
+compare the packaged Linux binary against the pinned official CLI.

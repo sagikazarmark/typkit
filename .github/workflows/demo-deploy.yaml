@@ -1,0 +1,108 @@
+name: Demo / Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: devenv shell -- bash -e {0}
+
+jobs:
+  production:
+    name: Production
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: github.event_name == 'push'
+
+    environment:
+      name: demo-production
+      url: ${{ steps.deploy.outputs.url }}
+
+    concurrency:
+      group: demo-deploy-production
+      cancel-in-progress: false
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - &checkout
+        name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - &setup-devenv
+        name: Set up devenv
+        uses: sagikazarmark/setup-devenv@e37feb35a23781b60257c52d6ecdffb1dfbd3247 # v0.5.0
+
+      - &rust-cache
+        name: Set up Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: demo
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cmd-format: devenv shell -- {0}
+
+      - &prepare-cloudflare
+        name: Prepare Cloudflare deployment
+        run: just demo prepare-cloudflare
+
+      - &auth-cf
+        name: Authenticate to Cloudflare
+        uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
+        with:
+          url: https://cloudflare-sts-api.mark-sagikazar.workers.dev
+          scopes: worker.deploy
+
+      - name: Deploy
+        id: deploy
+        uses: sagikazarmark/actions/cf-deploy@72bb8d3ea7f44439c59df8377bb82670295208a7 # v0.1.0
+        with:
+          working-directory: demo
+          shell: devenv shell -- bash -e {0}
+          message: ${{ github.sha }}
+
+  preview:
+    name: Preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.type != 'Bot' &&
+      !endsWith(github.actor, '[bot]')
+
+    environment:
+      name: demo-preview
+      url: ${{ steps.preview.outputs.url }}
+
+    concurrency:
+      group: demo-deploy-preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+
+    steps:
+      - *checkout
+      - *setup-devenv
+      - *rust-cache
+      - *prepare-cloudflare
+      - *auth-cf
+
+      - name: Deploy preview
+        id: preview
+        uses: sagikazarmark/actions/cf-preview@72bb8d3ea7f44439c59df8377bb82670295208a7 # v0.1.0
+        with:
+          working-directory: demo
+          shell: devenv shell -- bash -e {0}
+          comment: true

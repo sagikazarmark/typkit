@@ -4,16 +4,8 @@ use super::*;
 /// anchor is parsed and accepted. It is never presented to a peer.
 const SAMPLE_PEM: &str = include_str!("testdata/sample-ca.pem");
 
-/// Serializes the tests that observe or steer the platform certificate
-/// store, which `SSL_CERT_DIR`/`SSL_CERT_FILE` make process-global state.
-fn platform_store_lock() -> std::sync::MutexGuard<'static, ()> {
-    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
 #[test]
 fn platform_trust_store_alone_builds_a_tls_config() {
-    let _guard = platform_store_lock();
     let downloader = RustlsDownloader::new("diotypst-test");
 
     assert!(downloader.tls_config().is_ok());
@@ -21,7 +13,6 @@ fn platform_trust_store_alone_builds_a_tls_config() {
 
 #[test]
 fn a_custom_certificate_joins_the_trust_roots() {
-    let _guard = platform_store_lock();
     let file = tempfile::NamedTempFile::new().expect("temp file should be created");
     std::fs::write(file.path(), SAMPLE_PEM).expect("certificate should be written");
 
@@ -90,42 +81,24 @@ fn a_trust_store_with_no_anchors_is_an_error() {
     // directory produces a platform store that yields nothing. Building a TLS
     // config from zero anchors would fail every connection at handshake time
     // with no hint as to why.
-    let _guard = platform_store_lock();
-    let empty = tempfile::tempdir().expect("temp dir should be created");
-    let restore = EnvGuard::set("SSL_CERT_DIR", empty.path().as_os_str());
-    let restore_file = EnvGuard::set("SSL_CERT_FILE", "".as_ref());
+    const CHILD: &str = "TYPKIT_EMPTY_TRUST_STORE";
+    if std::env::var_os(CHILD).is_none() {
+        let empty = tempfile::tempdir().expect("temp dir should be created");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("a_trust_store_with_no_anchors_is_an_error")
+            .env(CHILD, "1")
+            .env("SSL_CERT_DIR", empty.path())
+            .env_remove("SSL_CERT_FILE")
+            .status()
+            .expect("run with an isolated trust store");
+        assert!(status.success());
+        return;
+    }
 
     let downloader = RustlsDownloader::new("diotypst-test");
     let roots = downloader.trust_roots();
 
-    drop(restore_file);
-    drop(restore);
-
     assert!(matches!(roots, Err(RustlsCertError::NoTrustAnchors { .. })));
-}
-
-/// Restores an environment variable when dropped, so one test's steering of
-/// the certificate lookup cannot leak into another.
-struct EnvGuard {
-    key: &'static str,
-    previous: Option<std::ffi::OsString>,
-}
-
-impl EnvGuard {
-    fn set(key: &'static str, value: &std::ffi::OsStr) -> Self {
-        let previous = std::env::var_os(key);
-        unsafe { std::env::set_var(key, value) };
-        Self { key, previous }
-    }
-}
-
-impl Drop for EnvGuard {
-    fn drop(&mut self) {
-        match &self.previous {
-            Some(value) => unsafe { std::env::set_var(self.key, value) },
-            None => unsafe { std::env::remove_var(self.key) },
-        }
-    }
 }
 
 /// Serves one canned HTTP response on a loopback port and returns its URL.

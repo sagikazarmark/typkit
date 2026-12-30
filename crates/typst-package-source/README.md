@@ -2,9 +2,11 @@
 
 [![crates.io](https://img.shields.io/crates/v/typst-package-source?style=flat-square)](https://crates.io/crates/typst-package-source)
 [![docs.rs](https://img.shields.io/docsrs/typst-package-source?style=flat-square)](https://docs.rs/typst-package-source)
+[![Rust version](https://img.shields.io/crates/msrv/typst-package-source?style=flat-square)](https://crates.io/crates/typst-package-source)
 
-**Explicit, policy-gated Typst package resolution: the Package Source seam, in-memory
-bundles, registries, and archives.**
+**Resolve Typst packages from memory, archives or registries under an explicit policy.**
+
+Part of [Typkit](https://github.com/sagikazarmark/typkit).
 
 Packages resolve ahead of rendering, never implicitly mid-compile, through the async
 `PackageSource` trait (with `Send` futures on native targets and non-`Send` futures on
@@ -15,17 +17,13 @@ The only Typst dependency in the base build is `typst-syntax`, so package toolin
 proxies, vendoring, CI, and serverless workers, compiles without the Typst compiler or any render
 backend, including on wasm.
 
-## Install
+## Quick start
 
-```toml
-[dependencies]
-typst-package-source = "0.11"
+```bash
+cargo add typst-package-source
 ```
 
-## Quick Start
-
-An explicit in-memory Package Bundle, gated by an allowlist, resolved through the
-Package Source seam:
+In `main`, resolve a package from memory using an allowlist:
 
 ```rust
 use typst_package_source::{
@@ -42,31 +40,33 @@ let source = GatedPackages::new(
     PackagePolicy::deny_all().allow("@preview/example".parse().expect("pattern should parse")),
 );
 
-let resolved = source.resolve_sync(&"@preview/example:1.0.0".parse().expect("spec should parse"))
+source.resolve_sync(&"@preview/example:1.0.0".parse().expect("spec should parse"))
     .expect("allowed package should resolve");
 ```
 
-## Feature Flags
+Run `cargo run`. Resolution succeeds without a network request. Remove
+the `.allow(...)` call and the policy rejects the same package.
 
-- `serde`: serializable Package Policies and Bundles.
-- `archive` (wasm-safe): parse verbatim Typst Universe `.tar.gz` archives into Package
-  Bundles.
-- `inspect`: adds `typst.toml` inspection to `archive`.
-- `zip`: adds stored and deflated ZIP input to `inspect`.
-- `browser` (wasm32): adds `FetchPackageSource` and enables `archive`. No Dioxus,
-  compiler or native downloader is needed.
-- `fs-packages` (native): serve unpacked packages from Typst CLI-style package
-  directories.
-- `download` (native): download packages from a Typst Universe-style registry.
-- `system-downloader` (native): the built-in native HTTPS downloader from typst-kit.
-  Uses the operating system's TLS stack, which links OpenSSL on Linux.
-- `rustls-downloader` (native): the same job with rustls, so the build links no OpenSSL
-  and no system TLS library, and needs no pkg-config or libssl-dev. Trust roots still
-  come from the platform certificate store. rustls's `ring` backend still compiles a
-  small amount of C and assembly through `cc`, so a C compiler is still required. Pick
-  one downloader or the other; enabling `system-downloader` anywhere in the build brings
-  OpenSSL back through Cargo feature unification.
-- `vendor` (native): pre-download verbatim package archives for embedding.
+## Feature flags
+
+| Feature | Default | Description |
+|---|:---:|---|
+| `serde` | | Serialize package policies and bundles. |
+| `archive` | | Read Typst Universe `.tar.gz` archives, including on WebAssembly. |
+| `inspect` | | Enable `archive` and inspect `typst.toml`. |
+| `zip` | | Enable `inspect` and read stored or deflated ZIP entries. |
+| `browser` | | Enable `archive` and provide `FetchPackageSource` on browser WebAssembly. |
+| `fs-packages` | | Read unpacked packages from native Typst CLI directories. |
+| `download` | | Enable `archive` and `fs-packages` for native registry downloads with a supplied downloader. |
+| `system-downloader` | | Enable `download` with system TLS (OpenSSL on Linux). |
+| `rustls-downloader` | | Enable `download` with rustls and platform trust roots. |
+| `vendor` | | Enable `download` to fetch native package archives ahead of time for embedding. |
+
+No features are enabled by default.
+
+The rustls backend needs a C compiler for `ring` but no OpenSSL.
+Enabling `system-downloader` anywhere in a Linux build brings OpenSSL
+back through Cargo feature unification.
 
 ## Sources
 
@@ -159,14 +159,14 @@ Both readers reject ambiguous trees, absolute paths, drive prefixes, backslashes
 `..` components and paths longer than 4096 bytes. Tar names must be UTF-8 on
 every platform. `./` is accepted; normalized duplicates are rejected.
 
-## Proxy Core
+## Proxy core
 
 `ProxyArchiveRequest` is the transport-free core of a package proxy: archive-name parsing
 through Typst's own spec validation, Package Policy enforcement, upstream URL
 construction, and the response header constants. Adapters do the IO: an axum router
 (see `diotypst`) or a fetch-based serverless handler build on the same core.
 
-## Related Crates
+## Related projects
 
 Two other [Typkit](https://github.com/sagikazarmark/typkit) crates re-export
 this crate: `typst-embed` (worlds and rendering) and `diotypst` (Dioxus integration).
@@ -177,8 +177,8 @@ standalone acquisition or upload handling.
 
 Licensed under either of
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](https://github.com/sagikazarmark/typkit/blob/main/LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
 
 at your option.
 

@@ -27,9 +27,16 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      playwright:
+        patterns:
+          - "@playwright/*"
+          - "playwright*"
       demo-npm:
         patterns:
           - "*"
+        exclude-patterns:
+          - "@playwright/*"
+          - "playwright*"
 
   - package-ecosystem: github-actions
     directory: /

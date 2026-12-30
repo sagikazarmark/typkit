@@ -3,11 +3,11 @@
     "devenv": {
       "locked": {
         "dir": "src/modules",
-        "lastModified": 1797789313,
-        "narHash": "sha256-fF2sBDn9twosvV3O+x+3DPx2D8o2iIx3dL3NMfWnMMA=",
+        "lastModified": 1798640119,
+        "narHash": "sha256-Xc/Fg8czK3n5pi8j2/1BFevcq7QFnzh6EIM45sRp2Es=",
         "owner": "cachix",
         "repo": "devenv",
-        "rev": "16e9fae1ebbb34c5a8d5a80722a89ad012d45ce5",
+        "rev": "f1c52ba49db3ad0eb9d8005912b506da4ce61fd6",
         "type": "github"
       },
       "original": {
@@ -20,12 +20,15 @@
     "dioxus": {
       "inputs": {
         "nixpkgs": [
+          "typkit",
           "nixpkgs"
         ],
         "portable-rust": [
+          "typkit",
           "portable-rust"
         ],
         "rust-overlay": [
+          "typkit",
           "rust-overlay"
         ]
       },
@@ -51,11 +54,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798386268,
-        "narHash": "sha256-4KqRCIIUBXEF8ewyqiGcypKGnIFEwTbGznTHKxE+q9I=",
+        "lastModified": 1798533859,
+        "narHash": "sha256-hyh/JHg1/lswFq28y/KYogmmoEHD8mKomLOcUzBx1uo=",
         "owner": "sagikazarmark",
         "repo": "devenv-extras",
-        "rev": "549ea3a828809bf9d1814dae99827f584731dec7",
+        "rev": "c7e2523032e7f203c180fbfdac6163e684a3ecf6",
         "type": "github"
       },
       "original": {
@@ -85,11 +88,11 @@
     },
     "nixpkgs-multiverse": {
       "locked": {
-        "lastModified": 1797965398,
-        "narHash": "sha256-ojidNVUyyB/MTTEOAgPyMs0HFaEpk78ZAOmNZGfXQUo=",
+        "lastModified": 1798646542,
+        "narHash": "sha256-EPhgwDQlDPi32IakrwYEH/5zf9QU9TbP7Ath5N2VaEk=",
         "owner": "fzakaria",
         "repo": "nixpkgs-multiverse",
-        "rev": "f562fcb376b5197ccaf1f7fe4687694ac1fec086",
+        "rev": "34018c989a0ceb43c9a819b94520eb4b2b3e00c4",
         "type": "github"
       },
       "original": {
@@ -118,23 +121,25 @@
     "portable-rust": {
       "inputs": {
         "nixpkgs": [
+          "typkit",
           "nixpkgs"
         ],
         "rust-overlay": [
+          "typkit",
           "rust-overlay"
         ]
       },
       "locked": {
-        "lastModified": 1798403350,
-        "narHash": "sha256-CJ9YlFFeggPeJvAURSKqaQKx+Iy6AQHLW6ewV0wggMk=",
+        "lastModified": 1798443515,
+        "narHash": "sha256-xg4/dO3e9ZvYpPCCMCS4vzKfPBP0Gtr8gjZUnVluHGA=",
         "owner": "sagikazarmark",
         "repo": "portable-rust.nix",
-        "rev": "c84f1fc7279c8851c665d9201f9be1c7365935ff",
+        "rev": "b309e723e634881d5593de8a1bbb17300b797738",
         "type": "github"
       },
       "original": {
         "owner": "sagikazarmark",
-        "ref": "v0.2.0",
+        "ref": "v0.3.0",
         "repo": "portable-rust.nix",
         "type": "github"
       }
@@ -142,27 +147,44 @@
     "root": {
       "inputs": {
         "devenv": "devenv",
-        "dioxus": "dioxus",
+        "dioxus": [
+          "typkit",
+          "dioxus"
+        ],
         "extras": "extras",
         "nixpkgs": "nixpkgs",
-        "nixpkgs-multiverse": "nixpkgs-multiverse",
-        "portable-rust": "portable-rust",
-        "rust-overlay": "rust-overlay",
-        "workers": "workers"
+        "nixpkgs-multiverse": [
+          "typkit",
+          "nixpkgs-multiverse"
+        ],
+        "portable-rust": [
+          "typkit",
+          "portable-rust"
+        ],
+        "rust-overlay": [
+          "typkit",
+          "rust-overlay"
+        ],
+        "typkit": "typkit",
+        "workers": [
+          "typkit",
+          "workers"
+        ]
       }
     },
     "rust-overlay": {
       "inputs": {
         "nixpkgs": [
+          "typkit",
           "nixpkgs"
         ]
       },
       "locked": {
-        "lastModified": 1797928851,
-        "narHash": "sha256-pXkQXqGyuZ4H110nYi+pavdaaCNVsfbCxShLK3Ay378=",
+        "lastModified": 1798621785,
+        "narHash": "sha256-1jZdLsenuY5nvU7+WCqmy65/XgqZNudenUdmkUj7R/0=",
         "owner": "oxalica",
         "repo": "rust-overlay",
-        "rev": "89ad41d86bb5421d52198948dcbaf30279c071cc",
+        "rev": "dc0ed2f6afc305ab037ef68366c83e51af2ad3bf",
         "type": "github"
       },
       "original": {
@@ -171,12 +193,35 @@
         "type": "github"
       }
     },
+    "typkit": {
+      "inputs": {
+        "dioxus": "dioxus",
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "nixpkgs-multiverse": "nixpkgs-multiverse",
+        "portable-rust": "portable-rust",
+        "rust-overlay": "rust-overlay",
+        "workers": "workers"
+      },
+      "locked": {
+        "path": ".",
+        "type": "path"
+      },
+      "original": {
+        "path": ".",
+        "type": "path"
+      },
+      "parent": []
+    },
     "workers": {
       "inputs": {
         "dioxus": [
+          "typkit",
           "dioxus"
         ],
         "nixpkgs": [
+          "typkit",
           "nixpkgs"
         ]
       },

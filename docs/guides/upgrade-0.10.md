@@ -40,9 +40,8 @@ on `typst-embed` or `diotypst` enables whole `.typk` projects. `live` on
 ## Update CLI installation and automation
 
 Use `cargo install typst-pack-cli --version 0.10.0 --locked` or the
-[Typkit binaries and shell installer](cli.md#install). Change release download
-URLs to `sagikazarmark/typkit`; the installer is still
-`typst-pack-cli-installer.sh`. Check `typst-pack --version` for
+[Typkit binaries](cli.md#install). Change release download
+URLs to `sagikazarmark/typkit`. Check `typst-pack --version` for
 `typst-pack 0.10.0 (Typst 0.15.1)`. The [flags, defaults and intentional
 differences from Typst](../reference/cli-parity.md) still apply.
 

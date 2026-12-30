@@ -11,7 +11,6 @@ let
 in
 {
   imports = [
-    ./build.nix
     "${inputs.extras}/modules/integrations/browsers.nix"
     inputs.dioxus.devenvModules.default
     inputs.workers.devenvModules.default
