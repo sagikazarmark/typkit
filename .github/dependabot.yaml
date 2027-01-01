@@ -27,6 +27,7 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      cloudflare: {patterns: ["cf", "wrangler"]}
       playwright:
         patterns:
           - "@playwright/*"

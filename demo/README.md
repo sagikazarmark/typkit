@@ -46,7 +46,7 @@ Open the address printed by the server, normally <http://127.0.0.1:8080/>.
 The first launch fetches Typst fonts, builds the stylesheet and compiles
 the app. Once the fonts load, the overview shows **Render Typst from Dioxus state**.
 
-For a local Worker instead, run `just prepare-cloudflare` and then
+For a local Worker instead, run `just build` and then
 `npm exec -- cf dev` in `demo/` from the development shell.
 
 ### Without devenv
