@@ -29,7 +29,7 @@ jobs:
     name: Build
     runs-on: ubuntu-24.04
     environment:
-      name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'cachix-ci' || '' }}
+      name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CACHIX_CI_CACHE && 'cachix-ci' || '' }}
       deployment: false
 
     steps:
@@ -44,8 +44,8 @@ jobs:
         uses: sagikazarmark/setup-devenv@e37feb35a23781b60257c52d6ecdffb1dfbd3247 # v0.5.0
         with:
           cachix-cache: ${{ vars.CACHIX_CI_CACHE }}
-          cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          cachix-skip-push: ${{ !secrets.CACHIX_AUTH_TOKEN }}
+          cachix-auth-token: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CACHIX_CI_CACHE && secrets.CACHIX_AUTH_TOKEN || '' }}
+          cachix-skip-push: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' || !vars.CACHIX_CI_CACHE || !secrets.CACHIX_AUTH_TOKEN }}
 
       - &rust-cache
         name: Set up Rust cache
@@ -67,6 +67,9 @@ jobs:
 
       - name: Check formatting
         run: just fmt
+
+      - name: Lint workflows
+        run: just check-workflows
 
   clippy:
     name: Clippy
@@ -227,3 +230,27 @@ jobs:
 
       - name: Test filesystem and CLI behavior
         run: just test-platform
+
+  parity:
+    name: CLI parity with official Typst
+    needs: artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *setup-devenv
+
+      - name: Download Linux CLI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-x86_64-unknown-linux-gnu
+          path: archives
+
+      - name: Compare packaged CLI with the pinned official Typst
+        shell: devenv shell -- bash -eo pipefail {0}
+        env:
+          ARCHIVES: archives
+          CARGO_BUILD_JOBS: "3"
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: |
+          tar -xzf "$ARCHIVES"/*.tar.gz -C "$RUNNER_TEMP" typst-pack
+          TYPST_PACK_TEST_BINARY="$RUNNER_TEMP/typst-pack" just test-cli-parity

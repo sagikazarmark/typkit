@@ -64,15 +64,8 @@ serve *args:
         @client --platform web --no-default-features --features web \
         @server --platform server --no-default-features --features server
 
-# Install the Cloudflare CLI and stage the Worker and SPA before authentication.
-prepare-cloudflare: install bundle
-
-# Package the Worker and SPA in .cloudflare/output/v1.
-build: prepare-cloudflare
-    npm exec -- cf build
-    test -s .cloudflare/output/v1/workers/default/assets/index.html
-    test -s .cloudflare/output/v1/workers/default/bundle/index.js
-    test -s .cloudflare/output/v1/workers/default/bundle/index_bg.wasm
+# Build the Worker and site with Nix.
+build: install bundle
 
 # Stage a writable copy for Wrangler or the native server.
 [private]

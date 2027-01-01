@@ -7,7 +7,7 @@ The [demo](#demo) deploys independently.
 ## Repository setup
 
 - Protect `main` and `v*` tags. Allow the release bot to push the version
-  commit and tag atomically. Keep historical `typst-pack/v*` and
+  commit and subsequently tag the verified candidate. Keep historical `typst-pack/v*` and
   `diotypst/v*` tags separate from Typkit releases.
 - Restrict the `crates` environment to `main`. Configure Trusted Publishing
   for `typst-pack`, `typst-package-source`, `typst-pack-cli`, `typst-embed`,
@@ -40,9 +40,9 @@ devenv build --cores 3 outputs.release.targets.x86_64-unknown-linux-gnu
 2. `cargo-release` updates the shared version and sibling requirements and
    commits any changes. Prepare records the resulting SHA, runs
    `cargo publish --dry-run --workspace --locked`, then pushes the commit
-   and annotated tag together. A tag reserves a version; it does not mean
-   publication is complete.
-3. The artifact matrix and crate publication use the recorded SHA.
+   without a tag.
+3. The artifact matrix builds the archives at the recorded SHA. After every
+   target succeeds, the workflow creates and verifies an annotated tag there.
    The `crates` job obtains a fresh OIDC token and `cargo-publish` publishes
    missing versions in dependency order. Publication is not atomic.
 4. GitHub Release waits for both jobs. It downloads the CLI archives from
@@ -78,7 +78,7 @@ existing published tag, dispatch **Cachix** with its `v` prefix.
 [devenv targets](../../devenv.nix) use `portable-rust.nix` and
 `mkReleaseArtifacts` for macOS, Linux (including x86-64 musl) and x86-64
 Windows. Each `.tar.gz` contains the executable, CLI README and both
-licenses. The Linux glibc job compares the packaged CLI with the pinned
+licenses. The Linux glibc parity job in CI compares the packaged CLI with the pinned
 official Typst release. The Windows build uses `xwin --accept-license`
 for the [Microsoft SDK and CRT](https://go.microsoft.com/fwlink/?LinkId=2086102);
 keep SDK downloads out of shared caches.
@@ -87,15 +87,16 @@ keep SDK downloads out of shared caches.
 
 [Demo / CI](../../.github/workflows/demo-ci.yaml) exercises the demo on
 pull requests and `main`. [Demo / Deploy](../../.github/workflows/demo-deploy.yaml)
-independently deploys `main` to `demo-production` and eligible same-repository
-pull requests to `demo-preview`. Authorize the new workflow and environment
+deploys the Nix-built site and Worker to `demo-preview` as soon as the build
+finishes for eligible same-repository pull requests. On `main`, deployment
+to `demo-production` waits for all demo checks. Authorize the workflow and environment
 names in Cloudflare STS for the `diotypst-demo` Worker and `worker.deploy`.
 The shared preview action comments on the pull request.
 
 For a manual deployment, configure Cloudflare authentication and set
 `CLOUDFLARE_ACCOUNT_ID` in the root `.env` (see [`.env.dist`](../../.env.dist)).
 From `demo/` in the development shell, run `just build` and then
-`npm exec -- cf deploy --prebuilt` to deploy the packaged output.
+`npm exec -- cf deploy` to deploy the packaged output.
 
 After a successful Release, [Demo / Update](../../.github/workflows/demo-update.yaml)
 refreshes `demo/Cargo.lock` on `main`. Permit the bot to push that separate

@@ -147,10 +147,6 @@
     "root": {
       "inputs": {
         "devenv": "devenv",
-        "dioxus": [
-          "typkit",
-          "dioxus"
-        ],
         "extras": "extras",
         "nixpkgs": "nixpkgs",
         "nixpkgs-multiverse": [
@@ -165,11 +161,7 @@
           "typkit",
           "rust-overlay"
         ],
-        "typkit": "typkit",
-        "workers": [
-          "typkit",
-          "workers"
-        ]
+        "typkit": "typkit"
       }
     },
     "rust-overlay": {

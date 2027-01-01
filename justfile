@@ -9,7 +9,7 @@ mod demo
 ci: ci-lib demo::ci
 
 # Check the libraries and CLI. Run test-cli-parity separately on x86_64 Linux.
-ci-lib: fmt audit deny clippy doc build test test-features build-wasm check-windows package
+ci-lib: check-workflows fmt audit deny clippy doc build test test-features build-wasm check-windows package
 
 # Build the workspace.
 build:
@@ -147,3 +147,23 @@ deny:
 # Verify all publishable crates from their packaged sources without uploading.
 package:
     cargo publish --dry-run --workspace --locked
+
+# Validate GitHub Actions workflows.
+check-workflows:
+    actionlint .github/workflows/*.yaml
+
+# Test with a temporary devenv process manager, or reuse the running stack.
+e2e-lightpanda:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! devenv processes list >/dev/null 2>&1; then
+        devenv up -d demo:serve lightpanda
+        trap 'devenv down' EXIT
+    fi
+    devenv processes wait --timeout 600
+    devenv shell -- just smoke-browser
+
+# Run inside the development shell with the app and Lightpanda running.
+smoke-browser:
+    test -f demo/node_modules/@playwright/test/package.json || npm ci --prefix demo --ignore-scripts --no-audit --no-fund
+    node demo/e2e/lightpanda.mjs

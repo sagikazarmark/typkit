@@ -9,12 +9,8 @@ inputs:
         follows: nixpkgs
   rust-overlay:
     follows: typkit/rust-overlay
-  dioxus:
-    follows: typkit/dioxus
   portable-rust:
     follows: typkit/portable-rust
-  workers:
-    follows: typkit/workers
   extras:
     url: github:sagikazarmark/devenv-extras
     inputs:
@@ -23,3 +19,5 @@ inputs:
   # Resolve the versions pinned by demo/Cargo.lock and demo/package-lock.json.
   nixpkgs-multiverse:
     follows: typkit/nixpkgs-multiverse
+imports:
+  - extras/modules
