@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 
 test("a direct link renders Typst to HTML in the browser", async ({ page }) => {
   await page.goto("/minimal");
+  await expect(page).toHaveTitle("diotypst demo");
   await expect(page.locator(".typst-preview")).toContainText("Dioxus + Typst");
 });
 
