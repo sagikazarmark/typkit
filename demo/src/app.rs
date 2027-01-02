@@ -123,15 +123,6 @@ fn DemoLayout() -> Element {
 
 #[component]
 pub fn App() -> Element {
-    rsx! {
-        document::Title { "diotypst demo" }
-        document::Stylesheet { href: STYLE }
-        DemoContent {}
-    }
-}
-
-#[component]
-fn DemoContent() -> Element {
     #[cfg(target_arch = "wasm32")]
     let fonts = use_resource(load_font_set);
 
@@ -140,6 +131,7 @@ fn DemoContent() -> Element {
         let fonts = fonts.read();
         let Some(fonts) = fonts.as_ref() else {
             return rsx! {
+                document::Stylesheet { href: STYLE }
                 main { class: "grid min-h-screen place-items-center bg-base-100 p-6 text-base-content",
                     p { class: "text-sm text-base-content/70", "Loading Typst fonts..." }
                 }
@@ -149,6 +141,7 @@ fn DemoContent() -> Element {
             Ok(font_set) => font_set.clone(),
             Err(error) => {
                 return rsx! {
+                    document::Stylesheet { href: STYLE }
                     main { class: "grid min-h-screen place-items-center bg-base-100 p-6 text-base-content",
                         div { class: "alert alert-error max-w-xl",
                             span { "Could not load Typst fonts: {error}" }
@@ -168,6 +161,7 @@ fn DemoContent() -> Element {
     let defaults = provider_defaults(RenderEnvironment::default());
 
     rsx! {
+        document::Stylesheet { href: STYLE }
         TypstProvider { defaults,
             Router::<Route> {}
         }

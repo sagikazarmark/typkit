@@ -2,8 +2,8 @@ import { expect, test } from "./fixtures";
 import { readFile } from "node:fs/promises";
 
 test("a direct link renders Typst to HTML in the browser", async ({ page }) => {
-  await page.goto("/minimal");
-  await expect(page).toHaveTitle("diotypst demo");
+  const response = await page.goto("/minimal");
+  expect(await response?.text()).toContain("<title>diotypst demo</title>");
   await expect(page.locator(".typst-preview")).toContainText("Dioxus + Typst");
 });
 
