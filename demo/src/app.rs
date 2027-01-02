@@ -12,7 +12,11 @@ use crate::components::{DemoFooter, DemoHeader, Sidebar, SidebarNavLink, Sidebar
 use crate::demo_package_policy;
 use crate::pages::*;
 
-const STYLE: Asset = asset!("/build/style.css");
+#[used]
+static STYLE: Asset = asset!(
+    "/build/style.css",
+    AssetOptions::css().with_static_head(true)
+);
 
 #[cfg(target_arch = "wasm32")]
 async fn load_font_set() -> Result<FontSet, String> {
@@ -131,7 +135,6 @@ pub fn App() -> Element {
         let fonts = fonts.read();
         let Some(fonts) = fonts.as_ref() else {
             return rsx! {
-                document::Stylesheet { href: STYLE }
                 main { class: "grid min-h-screen place-items-center bg-base-100 p-6 text-base-content",
                     p { class: "text-sm text-base-content/70", "Loading Typst fonts..." }
                 }
@@ -141,7 +144,6 @@ pub fn App() -> Element {
             Ok(font_set) => font_set.clone(),
             Err(error) => {
                 return rsx! {
-                    document::Stylesheet { href: STYLE }
                     main { class: "grid min-h-screen place-items-center bg-base-100 p-6 text-base-content",
                         div { class: "alert alert-error max-w-xl",
                             span { "Could not load Typst fonts: {error}" }
@@ -161,7 +163,6 @@ pub fn App() -> Element {
     let defaults = provider_defaults(RenderEnvironment::default());
 
     rsx! {
-        document::Stylesheet { href: STYLE }
         TypstProvider { defaults,
             Router::<Route> {}
         }

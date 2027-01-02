@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 
 @source "./**/*.rs";
+@source "../index.html";
 
 @plugin "daisyui" {
   themes: light --default, dark --prefersdark;
@@ -87,3 +88,5 @@
     height: auto;
   }
 }
+
+#main:not(:empty) + #splash { display: none; }
