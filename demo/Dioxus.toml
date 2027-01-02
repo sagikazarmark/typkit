@@ -1,6 +1,9 @@
 [web.app]
 title = "diotypst demo"
 
+[application]
+public_dir = "public"
+
 # Let Binaryen shrink the Typst client below Cloudflare's 25 MiB asset limit.
 [web.wasm_opt]
 extra_features = ["--enable-gc"]

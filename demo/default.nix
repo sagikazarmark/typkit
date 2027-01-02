@@ -56,6 +56,9 @@ let
             done < ../crates/diotypst/src/fonts.txt
           )
         '';
+        postInstall = ''
+          diff -r demo/public/fonts "$out/public/fonts"
+        '';
       }
     );
   worker = workerPlatform.buildWorker (
