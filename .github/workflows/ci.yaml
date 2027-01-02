@@ -80,11 +80,11 @@ jobs:
       - *setup-devenv
       - *rust-cache
 
-      - name: Clippy
+      - name: Run Clippy
         run: just clippy
 
   doc:
-    name: Doc
+    name: Docs
     runs-on: ubuntu-24.04
 
     steps:
@@ -114,11 +114,11 @@ jobs:
       - *checkout
       - *setup-devenv
 
-      - name: Check dependency policies
+      - name: Check dependencies
         run: just deny
 
   test:
-    name: Test
+    name: Tests
     runs-on: ubuntu-24.04
 
     steps:
@@ -126,7 +126,7 @@ jobs:
       - *setup-devenv
       - *rust-cache
 
-      - name: Test
+      - name: Run tests
         run: just test
 
   package:
@@ -138,12 +138,12 @@ jobs:
       - *setup-devenv
       - *rust-cache
 
-      - name: Package
+      - name: Verify packages
         run: just package
 
   # Keep each suite independent of workspace feature unification.
   test-features:
-    name: Test (${{ matrix.suite }})
+    name: Tests (${{ matrix.suite }})
     runs-on: ubuntu-24.04
 
     strategy:
@@ -162,7 +162,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cmd-format: devenv shell -- {0}
 
-      - name: Test
+      - name: Run tests
         run: just test-${{ matrix.suite }}
 
   artifacts:
@@ -214,7 +214,7 @@ jobs:
     steps:
       - *checkout
 
-      - name: Install the minimum supported Rust toolchain
+      - name: Install the minimum supported Rust version
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
 
       - name: Set up just
