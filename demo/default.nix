@@ -27,6 +27,7 @@ let
       ./Cargo.lock
       ./Dioxus.toml
       ./package.json
+      ./index.html
       ./src
       ./worker/Cargo.toml
       ./worker/src
